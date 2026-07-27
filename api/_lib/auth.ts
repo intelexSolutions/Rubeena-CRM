@@ -37,11 +37,16 @@ export async function verifyGoogleToken(credential: string): Promise<{
   if (!process.env.GOOGLE_CLIENT_ID) {
     throw new HttpError(500, "GOOGLE_CLIENT_ID is not configured on the server.");
   }
-  const ticket = await googleClient.verifyIdToken({
-    idToken: credential,
-    audience: process.env.GOOGLE_CLIENT_ID,
-  });
-  const payload = ticket.getPayload();
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    payload = ticket.getPayload();
+  } catch {
+    throw new HttpError(401, "Invalid or expired Google sign-in. Please try again.");
+  }
   if (!payload?.email) throw new HttpError(401, "Google token had no email.");
   return {
     email: payload.email.toLowerCase(),
