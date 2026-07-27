@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Download, Share2, Calendar, Folder, X, Sparkles, Check, Info, Search, HelpCircle } from "lucide-react";
+import { ArrowLeft, Download, Share2, Calendar, X, Sparkles, Search, HelpCircle } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 
 interface SearchViewProps {
@@ -15,7 +15,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
   const [activeCard, setActiveCard] = useState<CardItem | null>(null);
   
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
 
   const handleSearch = () => {
     if (!searchQuery.trim()) return;
@@ -62,25 +62,52 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
     }
   };
 
-  const handleShare = (e: React.MouseEvent, card: CardItem) => {
+  const downloadBlob = (blob: Blob, name: string) => {
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  };
+
+  // Share the actual IMAGE FILE via the native share sheet (WhatsApp, Instagram…).
+  const handleShare = async (e: React.MouseEvent, card: CardItem) => {
     e.stopPropagation();
-    const shareUrl = `${window.location.origin}${window.location.pathname}?asset=${card.id}`;
-    
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(shareUrl).then(() => {
-        setCopiedId(card.id);
-        setTimeout(() => setCopiedId(null), 2000);
+    if (sharingId) return;
+    setSharingId(card.id);
+
+    try {
+      const response = await fetch(card.imageUrl);
+      if (!response.ok) throw new Error("Could not load image");
+      const blob = await response.blob();
+      const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      const file = new File([blob], `article-${card.articleNumber || "image"}.${ext}`, {
+        type: blob.type || "image/jpeg",
       });
-    } else {
-      // Fallback
-      const el = document.createElement("textarea");
-      el.value = shareUrl;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand("copy");
-      document.body.removeChild(el);
-      setCopiedId(card.id);
-      setTimeout(() => setCopiedId(null), 2000);
+
+      // Preferred: native share sheet with the image file attached.
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: card.title || `Article ${card.articleNumber || ""}`,
+          });
+          return;
+        } catch (err: any) {
+          if (err?.name === "AbortError") return; // user closed the sheet — fine
+          // Native share failed for another reason — fall back to download.
+        }
+      }
+      // Desktop / unsupported / failed share: download the image to share manually.
+      downloadBlob(blob, file.name);
+    } catch (err) {
+      console.error("Share failed:", err);
+      window.open(card.imageUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -238,8 +265,8 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
                             className="w-10 h-10 rounded-xl flex items-center justify-center bg-surface-container-low border border-outline-variant/40 hover:bg-primary hover:text-white text-primary transition-all duration-150 relative cursor-pointer shadow-xs"
                             title="Share"
                           >
-                            {copiedId === searchedCard.id ? (
-                              <Check size={16} className="text-emerald-600" strokeWidth={3} />
+                            {sharingId === searchedCard.id ? (
+                              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                             ) : (
                               <Share2 size={16} strokeWidth={2.5} />
                             )}
@@ -358,8 +385,8 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
                       className="w-12 h-12 rounded-xl border border-outline-variant/60 hover:bg-slate-50 text-on-surface flex items-center justify-center cursor-pointer transition-all active:scale-95 shadow-sm"
                       title="Share"
                     >
-                      {copiedId === activeCard.id ? (
-                        <Check size={20} className="text-emerald-600" strokeWidth={3} />
+                      {sharingId === activeCard.id ? (
+                        <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
                       ) : (
                         <Share2 size={20} strokeWidth={2.5} />
                       )}

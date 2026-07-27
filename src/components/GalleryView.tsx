@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Trash2, Calendar, ImageOff, X, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Trash2, Calendar, ImageOff, X, AlertTriangle, Share2, Download } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 
 interface GalleryViewProps {
@@ -22,8 +22,11 @@ const DATE_FILTERS: { id: DateFilter; label: string }[] = [
 export default function GalleryView({ cards, onNavigate, onDelete }: GalleryViewProps) {
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
+  const [activeCard, setActiveCard] = useState<CardItem | null>(null);
   const [pendingDelete, setPendingDelete] = useState<CardItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -47,8 +50,62 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
     try {
       await onDelete(pendingDelete.id);
       setPendingDelete(null);
+      setActiveCard(null); // close the detail view too
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const downloadBlob = (blob: Blob, name: string) => {
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  };
+
+  // Share the actual image file via the native share sheet.
+  const handleShare = async (card: CardItem) => {
+    if (sharingId) return;
+    setSharingId(card.id);
+    try {
+      const res = await fetch(card.imageUrl);
+      if (!res.ok) throw new Error("Could not load image");
+      const blob = await res.blob();
+      const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      const file = new File([blob], `article-${card.articleNumber || "image"}.${ext}`, {
+        type: blob.type || "image/jpeg",
+      });
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: card.title || `Article ${card.articleNumber || ""}` });
+          return;
+        } catch (err: any) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+      downloadBlob(blob, file.name);
+    } catch (err) {
+      console.error("Share failed:", err);
+    } finally {
+      setSharingId(null);
+    }
+  };
+
+  const handleDownload = async (card: CardItem) => {
+    if (downloadingId) return;
+    setDownloadingId(card.id);
+    try {
+      const res = await fetch(card.imageUrl);
+      const blob = await res.blob();
+      downloadBlob(blob, `article-${card.articleNumber || "image"}.jpg`);
+    } catch (err) {
+      window.open(card.imageUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setTimeout(() => setDownloadingId(null), 800);
     }
   };
 
@@ -106,7 +163,7 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
         </div>
       </div>
 
-      {/* Grid */}
+      {/* Grid — tap any item to open it */}
       <main className="px-4 pt-2 flex-grow">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center py-20 text-on-surface-variant">
@@ -114,17 +171,18 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
               <ImageOff size={26} className="text-outline" />
             </div>
             <p className="text-sm font-bold text-on-surface">Nothing here yet</p>
-            <p className="text-xs mt-1 max-w-xs">No items match this date range. Try a wider range or upload a new asset.</p>
+            <p className="text-xs mt-1 max-w-xs">No items match this date range. Try a wider range or upload a new article.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {filtered.map((card) => (
-              <motion.div
+              <motion.button
                 key={card.id}
                 layout
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="group relative bg-white rounded-2xl overflow-hidden border border-outline-variant/60 shadow-xs"
+                onClick={() => setActiveCard(card)}
+                className="group relative bg-white rounded-2xl overflow-hidden border border-outline-variant/60 shadow-xs text-left cursor-pointer active:scale-95 transition-transform"
               >
                 <div className="aspect-square w-full overflow-hidden bg-surface-container">
                   <img
@@ -136,38 +194,114 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
                   />
                 </div>
                 <div className="p-2.5">
-                  <p className="text-xs font-bold text-on-surface truncate">{card.title}</p>
+                  <p className="text-xs font-bold text-on-surface truncate">
+                    {card.articleNumber ? `Article ${card.articleNumber}` : card.title}
+                  </p>
                   <p className="text-[10px] text-outline mt-0.5">
-                    {card.articleNumber ? `Art. ${card.articleNumber} · ` : ""}
                     {new Date(card.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </p>
                 </div>
-
-                {/* Delete only for items that live in our database */}
-                {card.isUserUploaded && (
-                  <button
-                    onClick={() => setPendingDelete(card)}
-                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-rose-600 transition-all cursor-pointer active:scale-90"
-                    title="Delete"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </motion.div>
+              </motion.button>
             ))}
           </div>
         )}
       </main>
 
-      {/* Delete confirmation */}
+      {/* Detail sheet — opens when a shoe is tapped */}
       <AnimatePresence>
-        {pendingDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
+        {activeCard && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => deletingId ? null : setPendingDelete(null)}
+              onClick={() => setActiveCard(null)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 26, stiffness: 240 }}
+              className="relative w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[92vh]"
+            >
+              <button
+                onClick={() => setActiveCard(null)}
+                className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-black/50 text-white hover:bg-black/70 flex items-center justify-center cursor-pointer active:scale-95"
+              >
+                <X size={18} />
+              </button>
+
+              <div className="overflow-y-auto">
+                <div className="w-full aspect-square sm:aspect-video bg-black">
+                  <img src={activeCard.imageUrl} alt={activeCard.title} className="w-full h-full object-contain" referrerPolicy="no-referrer" />
+                </div>
+
+                <div className="p-6 space-y-5">
+                  <div>
+                    <span className="text-[10px] font-bold tracking-[0.2em] text-primary uppercase">Article</span>
+                    <h2 className="text-2xl font-black tracking-tight text-on-surface">
+                      {activeCard.articleNumber || activeCard.title}
+                    </h2>
+                    <p className="flex items-center gap-1.5 text-xs text-on-surface-variant mt-1.5">
+                      <Calendar size={13} className="text-outline" />
+                      {new Date(activeCard.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                    </p>
+                  </div>
+
+                  {activeCard.description && (
+                    <p className="text-sm text-on-surface-variant leading-relaxed border-t border-outline-variant/30 pt-4">
+                      {activeCard.description}
+                    </p>
+                  )}
+
+                  {/* Actions */}
+                  <div className="flex gap-2.5 pt-1">
+                    <button
+                      onClick={() => handleShare(activeCard)}
+                      className="flex-1 py-3 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
+                    >
+                      {sharingId === activeCard.id ? (
+                        <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                      ) : (
+                        <><Share2 size={14} /> Share</>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => handleDownload(activeCard)}
+                      className="w-12 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center cursor-pointer active:scale-95"
+                      title="Download"
+                    >
+                      {downloadingId === activeCard.id ? (
+                        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                      ) : (
+                        <Download size={18} />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setPendingDelete(activeCard)}
+                      className="w-12 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer active:scale-95"
+                      title="Delete"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete confirmation */}
+      <AnimatePresence>
+        {pendingDelete && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => (deletingId ? null : setPendingDelete(null))}
               className="absolute inset-0 bg-black/60 backdrop-blur-xs"
             />
             <motion.div
@@ -176,19 +310,13 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
               exit={{ opacity: 0, scale: 0.95 }}
               className="relative bg-white rounded-3xl shadow-2xl w-full max-w-xs p-6 z-10 text-center"
             >
-              <button
-                onClick={() => setPendingDelete(null)}
-                disabled={!!deletingId}
-                className="absolute top-3 right-3 w-8 h-8 rounded-full hover:bg-surface-container flex items-center justify-center text-outline cursor-pointer"
-              >
-                <X size={16} />
-              </button>
               <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-3">
                 <AlertTriangle size={24} />
               </div>
               <h3 className="text-base font-black text-on-surface">Delete this item?</h3>
               <p className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
-                "{pendingDelete.title}" will be permanently removed from the database. This cannot be undone.
+                {pendingDelete.articleNumber ? `Article ${pendingDelete.articleNumber}` : pendingDelete.title} will be
+                permanently removed from the store. This cannot be undone.
               </p>
               <div className="flex gap-2.5 mt-5">
                 <button
@@ -206,9 +334,7 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
                   {deletingId ? (
                     <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
-                    <>
-                      <Trash2 size={14} /> Delete
-                    </>
+                    <><Trash2 size={14} /> Delete</>
                   )}
                 </button>
               </div>
