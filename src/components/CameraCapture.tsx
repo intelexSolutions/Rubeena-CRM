@@ -12,7 +12,7 @@ export default function CameraCapture({ onCapture, onClose }: CameraCaptureProps
   const streamRef = useRef<MediaStream | null>(null);
   const [permissionState, setPermissionState] = useState<"pending" | "granted" | "denied">("pending");
   const [errorMessage, setErrorMessage] = useState("");
-  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
 
   // Start the video stream
   const startCamera = async () => {

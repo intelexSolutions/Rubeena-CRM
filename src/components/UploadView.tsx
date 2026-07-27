@@ -4,6 +4,7 @@ import { ArrowLeft, UploadCloud, Camera, Sparkles, Folder, Check, Trash2 } from 
 import { CardItem, ViewName } from "../types";
 import CameraCapture from "./CameraCapture";
 import { compressImage, formatBytes } from "../lib/compress";
+import { authedFetch } from "../lib/session";
 
 interface UploadViewProps {
   onAddCard: (card: CardItem) => void;
@@ -169,7 +170,7 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
       const mimeType = imageSrc.substring(imageSrc.indexOf(":") + 1, imageSrc.indexOf(";"));
       const base64Data = imageSrc.substring(imageSrc.indexOf(",") + 1);
 
-      const response = await fetch("/api/cards", {
+      const response = await authedFetch("/api/cards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
