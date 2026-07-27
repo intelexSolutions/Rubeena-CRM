@@ -172,7 +172,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Lumina server actively running on http://0.0.0.0:${PORT}`);
+    console.log(`Rubeena server running — open http://localhost:${PORT} in your browser`);
   });
 }
 

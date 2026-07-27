@@ -1,38 +1,27 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import mysql from "mysql2/promise";
 
-// Temporary diagnostic endpoint. Reports which env vars are present (booleans
-// only — never their values) and the exact result of a DB connection attempt.
-// Safe to delete once the deployment is confirmed working.
+// Temporary diagnostic. Loads each module in isolation and reports which one
+// throws at import time (the cause of FUNCTION_INVOCATION_FAILED). Delete later.
+const VERSION = "diag-4";
+
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
-  const env = {
-    DB_HOST: !!process.env.DB_HOST,
-    DB_PORT: !!process.env.DB_PORT,
-    DB_USER: !!process.env.DB_USER,
-    DB_PASSWORD: !!process.env.DB_PASSWORD,
-    DB_NAME: !!process.env.DB_NAME,
-    GOOGLE_CLIENT_ID: !!process.env.GOOGLE_CLIENT_ID,
-    AUTH_SECRET: !!process.env.AUTH_SECRET,
-    ADMIN_EMAIL: !!process.env.ADMIN_EMAIL,
+  const results: Record<string, string> = {};
+  const t = async (name: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      results[name] = "ok";
+    } catch (e: any) {
+      results[name] = (e?.code ? `${e.code}: ` : "") + (e?.message || String(e));
+    }
   };
 
-  let db: Record<string, unknown> = { ok: false };
-  const started = Date.now();
-  try {
-    const conn = await mysql.createConnection({
-      host: process.env.DB_HOST,
-      port: Number(process.env.DB_PORT || 3306),
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME,
-      connectTimeout: 6000,
-    });
-    await conn.query("SELECT 1");
-    await conn.end();
-    db = { ok: true, ms: Date.now() - started };
-  } catch (e: any) {
-    db = { ok: false, ms: Date.now() - started, code: e.code, errno: e.errno, message: e.message };
-  }
+  await t("pkg:mysql2/promise", () => import("mysql2/promise"));
+  await t("pkg:jsonwebtoken", () => import("jsonwebtoken"));
+  await t("pkg:google-auth-library", () => import("google-auth-library"));
+  await t("pkg:@google/genai", () => import("@google/genai"));
+  await t("lib:db", () => import("./_lib/db"));
+  await t("lib:auth", () => import("./_lib/auth"));
+  await t("lib:handlers", () => import("./_lib/handlers"));
 
-  res.status(200).json({ env, db, region: process.env.VERCEL_REGION || null });
+  res.status(200).json({ version: VERSION, results });
 }
