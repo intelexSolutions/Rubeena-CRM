@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { requireUser, HttpError } from "../_lib/auth";
+import { requireUser, HttpError } from "../_lib/auth.js";
 
 // GET /api/auth/me  — validates the current session token, returns the user.
 // Used on app load to confirm a stored session is still valid.

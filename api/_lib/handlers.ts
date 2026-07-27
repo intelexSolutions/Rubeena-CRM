@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { getConnection, ensureSchema } from "./db";
+import { getConnection, ensureSchema } from "./db.js";
 
 export type Category = "Architecture" | "Nature" | "Landscape" | "Other";
 

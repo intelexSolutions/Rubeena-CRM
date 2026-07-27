@@ -1,6 +1,6 @@
 import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
-import { getConnection, ensureSchema } from "./db";
+import { getConnection, ensureSchema } from "./db.js";
 
 export interface SessionUser {
   email: string;

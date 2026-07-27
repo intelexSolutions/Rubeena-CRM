@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { loginWithGoogle, HttpError } from "../_lib/auth";
+import { loginWithGoogle, HttpError } from "../_lib/auth.js";
 
 // POST /api/auth/google  { credential: "<google id token>" }
 // Returns { token, user } on success, or 403 if the account isn't whitelisted.

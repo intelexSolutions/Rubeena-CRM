@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { listCards, createCard, deleteCard } from "./_lib/handlers";
-import { requireUser, HttpError } from "./_lib/auth";
+import { listCards, createCard, deleteCard } from "./_lib/handlers.js";
+import { requireUser, HttpError } from "./_lib/auth.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {

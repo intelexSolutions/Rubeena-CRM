@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { requireAdmin, listAllowedUsers, addAllowedUser, removeAllowedUser, HttpError } from "../_lib/auth";
+import { requireAdmin, listAllowedUsers, addAllowedUser, removeAllowedUser, HttpError } from "../_lib/auth.js";
 
 // Admin-only management of the sign-in whitelist.
 //   GET    /api/admin/users            -> list allowed users
