@@ -15,7 +15,9 @@ function dbConfig() {
     password: DB_PASSWORD,
     database: DB_NAME,
     port: Number(DB_PORT || 3306),
-    connectTimeout: 15000,
+    // Keep under Vercel Hobby's 10s function limit so a DB failure returns a
+    // clean error instead of crashing the function (FUNCTION_INVOCATION_FAILED).
+    connectTimeout: 8000,
     // Images arrive as base64 in JSON; we insert them as binary Buffers.
     // Hostinger's max_allowed_packet is 1GB, so no packet tuning needed here.
   };
