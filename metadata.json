@@ -1,0 +1,8 @@
+{
+  "name": "DesignApp Prototype",
+  "description": "A visually stunning design collaboration and asset management workspace featuring AI auto-categorization and smart asset search powered by Gemini.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
