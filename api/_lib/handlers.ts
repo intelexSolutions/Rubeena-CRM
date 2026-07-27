@@ -1,4 +1,5 @@
 import { getConnection, ensureSchema } from "./db.js";
+import { HttpError } from "./http.js";
 
 export type Category = "Architecture" | "Nature" | "Landscape" | "Other";
 
@@ -14,12 +15,18 @@ export interface CardMeta {
 }
 
 export interface CreateCardInput {
-  title: string;
-  category: Category;
-  description: string;
+  title?: string;
+  category?: Category;
+  description?: string;
   articleNumber?: string;
   mimeType: string;
   base64Data: string; // compressed image, base64 (no data: prefix)
+}
+
+// Normalize a numeric article code to 3 digits (e.g. "11" -> "011").
+function normalizeArticle(raw: string): string {
+  const t = (raw || "").trim();
+  return /^\d+$/.test(t) ? t.padStart(3, "0") : t;
 }
 
 // --- List all user-uploaded cards (metadata only, NEVER the blob) ---
@@ -48,20 +55,40 @@ export async function listCards(): Promise<CardMeta[]> {
 
 // --- Insert a new card + its compressed image blob ---
 export async function createCard(input: CreateCardInput): Promise<CardMeta> {
-  const { title, category, description, articleNumber, mimeType, base64Data } = input;
-  if (!title || !mimeType || !base64Data) {
-    throw new Error("Missing required fields: title, mimeType, base64Data.");
+  const { description, mimeType, base64Data } = input;
+  if (!mimeType || !base64Data) {
+    throw new HttpError(400, "Missing image data.");
   }
+
+  const articleNumber = normalizeArticle(input.articleNumber || "");
+  if (!articleNumber) {
+    throw new HttpError(400, "Article number is required.");
+  }
+
+  const category: Category = input.category || "Other";
+  // Title is derived from the article number when not provided.
+  const title = (input.title && input.title.trim()) || `Article ${articleNumber}`;
+
   const buffer = Buffer.from(base64Data, "base64");
   const id = `user-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
   const conn = await getConnection();
   try {
     await ensureSchema(conn);
+
+    // Reject duplicate article numbers.
+    const [dupes] = await conn.query(
+      "SELECT id FROM cards WHERE article_number = ? LIMIT 1",
+      [articleNumber]
+    );
+    if ((dupes as any[]).length > 0) {
+      throw new HttpError(409, `Article number ${articleNumber} already exists.`);
+    }
+
     await conn.query(
       `INSERT INTO cards (id, title, category, description, article_number, mime_type, image_data, is_user_uploaded)
        VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-      [id, title, category, description || "", articleNumber || null, mimeType, buffer]
+      [id, title, category, description || "", articleNumber, mimeType, buffer]
     );
     return {
       id,
@@ -71,7 +98,7 @@ export async function createCard(input: CreateCardInput): Promise<CardMeta> {
       imageUrl: `/api/image?id=${encodeURIComponent(id)}`,
       createdAt: new Date().toISOString(),
       isUserUploaded: true,
-      articleNumber: articleNumber || undefined,
+      articleNumber,
     };
   } finally {
     await conn.end();

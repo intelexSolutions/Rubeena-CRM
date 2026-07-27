@@ -17,8 +17,6 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   const [isDragOver, setIsDragOver] = useState(false);
 
   // Form Fields
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<"Architecture" | "Nature" | "Landscape" | "Other">("Other");
   const [description, setDescription] = useState("");
   const [articleNumber, setArticleNumber] = useState("");
 
@@ -30,10 +28,8 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const resetForm = () => {
-    setTitle("");
     setDescription("");
     setArticleNumber("");
-    setCategory("Other");
     setPublishError(null);
   };
 
@@ -84,16 +80,12 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   };
 
   const handlePublish = async () => {
-    if (!imageSrc || !title.trim() || isPublishing) return;
+    if (!imageSrc || !articleNumber.trim() || isPublishing) return;
 
     setIsPublishing(true);
     setPublishError(null);
 
     try {
-      // Normalize a numeric article code to 3 digits (e.g. "5" -> "005")
-      const rawArticle = articleNumber.trim();
-      const normalizedArticle = /^\d+$/.test(rawArticle) ? rawArticle.padStart(3, "0") : rawArticle;
-
       const mimeType = imageSrc.substring(imageSrc.indexOf(":") + 1, imageSrc.indexOf(";"));
       const base64Data = imageSrc.substring(imageSrc.indexOf(",") + 1);
 
@@ -101,10 +93,8 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: title.trim(),
-          category,
           description: description.trim(),
-          articleNumber: normalizedArticle || undefined,
+          articleNumber: articleNumber.trim(),
           mimeType,
           base64Data,
         }),
@@ -231,40 +221,17 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
               className="bg-surface-container-lowest border border-outline-variant/30 p-5 rounded-2xl shadow-xs space-y-4"
             >
               <div className="space-y-1">
-                <label className="block text-[10px] uppercase font-bold text-outline tracking-wider">Title</label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Starlight Heels"
-                  className="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/50 rounded-xl text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface"
-                />
-              </div>
-
-              <div className="space-y-1">
                 <label className="block text-[10px] uppercase font-bold text-outline tracking-wider">Article Number</label>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={articleNumber}
                   onChange={(e) => setArticleNumber(e.target.value)}
-                  placeholder="e.g. 004 (used for search)"
-                  className="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/50 rounded-xl text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface tracking-widest"
+                  placeholder="e.g. 011"
+                  autoFocus
+                  className="w-full px-3 py-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm font-bold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface tracking-widest"
                 />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[10px] uppercase font-bold text-outline tracking-wider">Category</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/50 rounded-xl text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface"
-                >
-                  <option value="Other">Other</option>
-                  <option value="Architecture">Architecture</option>
-                  <option value="Nature">Nature</option>
-                  <option value="Landscape">Landscape</option>
-                </select>
+                <p className="text-[10px] text-outline pt-0.5">Must be unique — used to search this article later.</p>
               </div>
 
               <div className="space-y-1">
@@ -288,7 +255,7 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
 
               <button
                 onClick={handlePublish}
-                disabled={!title.trim() || isPublishing}
+                disabled={!articleNumber.trim() || isPublishing}
                 className="w-full bg-primary text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-primary-container transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:scale-100 flex items-center justify-center gap-1.5 shadow-md"
               >
                 {isPublishing ? (

@@ -1,6 +1,9 @@
 import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import { getConnection, ensureSchema } from "./db.js";
+import { HttpError } from "./http.js";
+
+export { HttpError };
 
 export interface SessionUser {
   email: string;
@@ -14,15 +17,6 @@ export interface AllowedUser {
   isAdmin: boolean;
   addedBy?: string;
   createdAt: string;
-}
-
-// Error with an HTTP status attached, so endpoints can map it cleanly.
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
 }
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);

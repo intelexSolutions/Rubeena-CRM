@@ -17,7 +17,6 @@ export default function HomeView({ user, cards, onNavigate }: HomeViewProps) {
     return "Good evening";
   };
 
-  const userUploadsCount = cards.filter(c => c.isUserUploaded).length;
   const totalAssetsCount = cards.length;
 
   return (

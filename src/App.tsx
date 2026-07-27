@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { User, CardItem, ViewName } from "./types";
-import { DEFAULT_CARDS } from "./data/defaultCards";
 import { getStoredUser, getToken, saveSession, clearSession, authedFetch } from "./lib/session";
 import Header from "./components/Header";
 import Navbar from "./components/Navbar";
@@ -21,8 +20,8 @@ export default function App() {
     getToken() && getStoredUser() ? "home" : "login"
   );
 
-  // 3. Collection state (default catalog + user uploads from the database)
-  const [cards, setCards] = useState<CardItem[]>(DEFAULT_CARDS);
+  // 3. Collection state — loaded from the database.
+  const [cards, setCards] = useState<CardItem[]>([]);
 
   // Validate the stored session against the server on load.
   useEffect(() => {
@@ -51,7 +50,7 @@ export default function App() {
         const res = await fetch("/api/cards");
         if (!res.ok) throw new Error(`Failed to load cards (${res.status})`);
         const dbCards: CardItem[] = await res.json();
-        if (!cancelled) setCards([...DEFAULT_CARDS, ...dbCards]);
+        if (!cancelled) setCards(dbCards);
       } catch (err) {
         console.error("Could not load cards from database:", err);
       }
