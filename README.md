@@ -1,20 +1,41 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Rubeena — Footwear Catalog CRM
 
-# Run and deploy your AI Studio app
+A mobile-first PWA for cataloging footwear articles: upload images (compressed in-browser, WhatsApp-style), auto-caption with Gemini AI, search by article number, browse a full gallery, and manage access via Google Sign-In with an admin-controlled email whitelist.
 
-This contains everything you need to run your app locally.
+- **Frontend:** React 19 + Vite + Tailwind, installable PWA
+- **Backend:** Node serverless functions (`api/`) — runs on Vercel
+- **Database:** MySQL/MariaDB on Hostinger (images stored as compressed BLOBs)
+- **Auth:** Google Sign-In → server-verified → session JWT; email whitelist with an admin panel
 
-View your app in AI Studio: https://ai.studio/apps/857e34b6-c038-4c7f-b7f9-5e512c03e14d
+## Run locally
 
-## Run Locally
-
-**Prerequisites:**  Node.js
-
+**Prerequisites:** Node.js 18+
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+   ```
+   npm install
+   ```
+2. Copy `.env.example` to `.env` and fill in your values (DB, Google OAuth, auth secret, admin email).
+3. Start the dev server:
+   ```
+   npm run dev
+   ```
+   App runs at http://localhost:3000
+
+## Environment variables
+
+See [.env.example](.env.example). Required: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
+`DB_NAME`, `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `AUTH_SECRET`, `ADMIN_EMAIL`.
+Optional: `GEMINI_API_KEY`.
+
+## Deploy (Vercel)
+
+1. Import the repo in Vercel (framework preset: Other — `vercel.json` handles build + routing).
+2. Add all environment variables in **Project → Settings → Environment Variables**
+   (`VITE_GOOGLE_CLIENT_ID` is needed at build time).
+3. In Hostinger hPanel → **Remote MySQL**, allow host `%` so Vercel's functions can connect.
+4. In Google Cloud Console → OAuth client → add your `*.vercel.app` URL to
+   **Authorized JavaScript origins**.
+
+The first admin (`ADMIN_EMAIL`) is seeded automatically and can grant access to other
+Google accounts from the in-app Admin Panel.
