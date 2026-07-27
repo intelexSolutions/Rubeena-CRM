@@ -1,4 +1,3 @@
-import { GoogleGenAI, Type } from "@google/genai";
 import { getConnection, ensureSchema } from "./db.js";
 
 export type Category = "Architecture" | "Nature" | "Landscape" | "Other";
@@ -107,67 +106,5 @@ export async function getImage(
     return { mimeType: row.mime_type, buffer: row.image_data as Buffer };
   } finally {
     await conn.end();
-  }
-}
-
-// --- Gemini image analysis (lazy client; graceful fallback) ---
-let aiClient: GoogleGenAI | null | undefined;
-
-function getAI(): GoogleGenAI | null {
-  if (aiClient !== undefined) return aiClient;
-  const apiKey = process.env.GEMINI_API_KEY;
-  aiClient = apiKey
-    ? new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-      })
-    : null;
-  return aiClient;
-}
-
-const FALLBACK = {
-  title: "Custom Footwear Asset",
-  category: "Other" as Category,
-  description:
-    "A beautifully captured footwear asset, uploaded and saved to your catalog. Add a short description to help the team identify it.",
-};
-
-export async function analyzeImage(
-  mimeType: string,
-  base64Data: string
-): Promise<{ title: string; category: Category; description: string }> {
-  const ai = getAI();
-  if (!ai) return FALLBACK;
-
-  const prompt = `Analyze this design image carefully. You must categorize it as one of: 'Architecture', 'Nature', 'Landscape', or 'Other'.
-Produce a visually inspiring design title (2-4 words) and a deep, poetic, professional description (approx 2-3 sentences) detailing its mood, lighting, textures, and why it is a compelling creative asset.
-Return ONLY a valid JSON object matching this schema:
-{
-  "title": "A short, elegant 2-4 word title",
-  "category": "Architecture" | "Nature" | "Landscape" | "Other",
-  "description": "The professional design-focused description"
-}`;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
-      contents: [{ inlineData: { mimeType, data: base64Data } }, prompt],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            category: { type: Type.STRING },
-            description: { type: Type.STRING },
-          },
-          required: ["title", "category", "description"],
-        },
-      },
-    });
-    return JSON.parse((response.text || "").trim());
-  } catch (err) {
-    console.error("Gemini analyze failed, using fallback:", err);
-    return FALLBACK;
   }
 }

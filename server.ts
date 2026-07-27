@@ -2,7 +2,7 @@ import express from "express";
 import path from "path";
 import dotenv from "dotenv";
 import { createServer as createViteServer } from "vite";
-import { listCards, createCard, getImage, analyzeImage, deleteCard } from "./api/_lib/handlers";
+import { listCards, createCard, getImage, deleteCard } from "./api/_lib/handlers";
 import {
   loginWithGoogle,
   requireUser,
@@ -137,20 +137,6 @@ async function startServer() {
     } catch (err: any) {
       console.error("/api/image error:", err);
       res.status(500).json({ error: err.message || "Server error" });
-    }
-  });
-
-  // API Route: Server-side Gemini Image Analyzer
-  app.post("/api/analyze-image", async (req, res) => {
-    try {
-      const { mimeType, base64Data } = req.body || {};
-      if (!mimeType || !base64Data) {
-        return res.status(400).json({ error: "Missing required mimeType or base64Data in request body." });
-      }
-      res.json(await analyzeImage(mimeType, base64Data));
-    } catch (err: any) {
-      console.error("Gemini API Error in /api/analyze-image:", err);
-      res.status(500).json({ error: err.message || "Failed to analyze image using Gemini." });
     }
   });
 

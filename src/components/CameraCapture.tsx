@@ -33,10 +33,10 @@ export default function CameraCapture({ onCapture, onClose }: CameraCaptureProps
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       streamRef.current = stream;
 
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        setPermissionState("granted");
-      }
+      // Move to "granted" so the <video> element renders; the effect below
+      // then attaches the stream. (Attaching here fails because the video
+      // element isn't mounted yet while state is still "pending".)
+      setPermissionState("granted");
     } catch (err: any) {
       console.error("Camera access error:", err);
       setPermissionState("denied");
@@ -61,6 +61,13 @@ export default function CameraCapture({ onCapture, onClose }: CameraCaptureProps
       stopCamera();
     };
   }, [facingMode]);
+
+  // Once the video element is mounted (permission granted), attach the stream.
+  useEffect(() => {
+    if (permissionState === "granted" && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [permissionState]);
 
   // Capture current frame as base64 JPEG
   const handleCapture = () => {
