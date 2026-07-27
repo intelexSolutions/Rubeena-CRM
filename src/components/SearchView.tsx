@@ -327,72 +327,65 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
                 </button>
               </div>
 
-              {/* Scrollable content */}
-              <div className="overflow-y-auto pb-8">
-                {/* Main Large Image */}
-                <div className="w-full aspect-video bg-black relative">
-                  <img
-                    src={activeCard.imageUrl}
-                    alt={activeCard.title}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
+              {/* Image — capped height so the footer always fits */}
+              <div className="w-full bg-black flex-shrink-0 flex items-center justify-center">
+                <img
+                  src={activeCard.imageUrl}
+                  alt={activeCard.title}
+                  className="w-full max-h-[40vh] object-contain"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
 
-                {/* Info Block */}
-                <div className="p-6 space-y-6">
-                  {/* Category & Title */}
-                  <div>
-                    <h2 className="text-2xl font-black tracking-tight text-on-surface">
-                      Article {activeCard.articleNumber || "N/A"}
-                    </h2>
-                  </div>
-
-                  {/* Metadata List */}
-                  <div className="border-t border-outline-variant/30 pt-4">
-                    <div className="flex items-center gap-2.5 text-xs text-on-surface-variant">
-                      <Calendar size={14} className="text-outline" />
-                      <div>
-                        <p className="text-[10px] uppercase font-bold text-outline">Date Added</p>
-                        <p className="font-semibold mt-0.5">
-                          {new Date(activeCard.createdAt).toLocaleDateString(undefined, {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric"
-                          })}
-                        </p>
-                      </div>
+              {/* Scrollable info */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-5">
+                <h2 className="text-xl font-black tracking-tight text-on-surface">
+                  Article {activeCard.articleNumber || "N/A"}
+                </h2>
+                <div className="border-t border-outline-variant/30 pt-3 mt-3">
+                  <div className="flex items-center gap-2.5 text-xs text-on-surface-variant">
+                    <Calendar size={14} className="text-outline" />
+                    <div>
+                      <p className="text-[10px] uppercase font-bold text-outline">Date Added</p>
+                      <p className="font-semibold mt-0.5">
+                        {new Date(activeCard.createdAt).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </p>
                     </div>
                   </div>
-
-                  {/* Download/Share Actions */}
-                  <div className="flex gap-4 pt-2 justify-center">
-                    <button
-                      onClick={(e) => handleDownload(e, activeCard)}
-                      disabled={downloadingId === activeCard.id}
-                      className="w-12 h-12 rounded-xl flex items-center justify-center bg-slate-900 hover:bg-slate-800 text-white transition-all duration-150 cursor-pointer shadow-md disabled:opacity-50"
-                      title="Download"
-                    >
-                      {downloadingId === activeCard.id ? (
-                        <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <Download size={20} strokeWidth={2.5} />
-                      )}
-                    </button>
-                    
-                    <button
-                      onClick={(e) => handleShare(e, activeCard)}
-                      className="w-12 h-12 rounded-xl border border-outline-variant/60 hover:bg-slate-50 text-on-surface flex items-center justify-center cursor-pointer transition-all active:scale-95 shadow-sm"
-                      title="Share"
-                    >
-                      {sharingId === activeCard.id ? (
-                        <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <Share2 size={20} strokeWidth={2.5} />
-                      )}
-                    </button>
-                  </div>
                 </div>
+                {activeCard.description && (
+                  <p className="text-sm text-on-surface-variant leading-relaxed mt-3">{activeCard.description}</p>
+                )}
+              </div>
+
+              {/* Sticky footer actions — always visible */}
+              <div className="flex-shrink-0 border-t border-outline-variant/20 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex gap-2.5">
+                <button
+                  onClick={(e) => handleShare(e, activeCard)}
+                  className="flex-1 py-3 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
+                >
+                  {sharingId === activeCard.id ? (
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <><Share2 size={14} /> Share</>
+                  )}
+                </button>
+                <button
+                  onClick={(e) => handleDownload(e, activeCard)}
+                  disabled={downloadingId === activeCard.id}
+                  className="w-12 rounded-xl flex items-center justify-center bg-surface-container hover:bg-surface-container-high text-on-surface cursor-pointer active:scale-95 disabled:opacity-50"
+                  title="Download"
+                >
+                  {downloadingId === activeCard.id ? (
+                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <Download size={18} strokeWidth={2.5} />
+                  )}
+                </button>
               </div>
             </motion.div>
           </div>

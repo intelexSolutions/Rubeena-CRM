@@ -227,66 +227,70 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
             >
               <button
                 onClick={() => setActiveCard(null)}
-                className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-black/50 text-white hover:bg-black/70 flex items-center justify-center cursor-pointer active:scale-95"
+                className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-black/50 text-white hover:bg-black/70 flex items-center justify-center cursor-pointer active:scale-95"
               >
                 <X size={18} />
               </button>
 
-              <div className="overflow-y-auto">
-                <div className="w-full aspect-square sm:aspect-video bg-black">
-                  <img src={activeCard.imageUrl} alt={activeCard.title} className="w-full h-full object-contain" referrerPolicy="no-referrer" />
+              {/* Image — capped height so the footer buttons always fit */}
+              <div className="w-full bg-black flex-shrink-0 flex items-center justify-center">
+                <img
+                  src={activeCard.imageUrl}
+                  alt={activeCard.title}
+                  className="w-full max-h-[40vh] object-contain"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+
+              {/* Scrollable info */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-3">
+                <div>
+                  <span className="text-[10px] font-bold tracking-[0.2em] text-primary uppercase">Article</span>
+                  <h2 className="text-xl font-black tracking-tight text-on-surface leading-tight">
+                    {activeCard.articleNumber || activeCard.title}
+                  </h2>
+                  <p className="flex items-center gap-1.5 text-xs text-on-surface-variant mt-1">
+                    <Calendar size={13} className="text-outline" />
+                    {new Date(activeCard.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                  </p>
                 </div>
+                {activeCard.description && (
+                  <p className="text-sm text-on-surface-variant leading-relaxed border-t border-outline-variant/30 pt-3">
+                    {activeCard.description}
+                  </p>
+                )}
+              </div>
 
-                <div className="p-6 space-y-5">
-                  <div>
-                    <span className="text-[10px] font-bold tracking-[0.2em] text-primary uppercase">Article</span>
-                    <h2 className="text-2xl font-black tracking-tight text-on-surface">
-                      {activeCard.articleNumber || activeCard.title}
-                    </h2>
-                    <p className="flex items-center gap-1.5 text-xs text-on-surface-variant mt-1.5">
-                      <Calendar size={13} className="text-outline" />
-                      {new Date(activeCard.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                    </p>
-                  </div>
-
-                  {activeCard.description && (
-                    <p className="text-sm text-on-surface-variant leading-relaxed border-t border-outline-variant/30 pt-4">
-                      {activeCard.description}
-                    </p>
+              {/* Sticky footer actions — always visible on every screen size */}
+              <div className="flex-shrink-0 border-t border-outline-variant/20 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex gap-2.5">
+                <button
+                  onClick={() => handleShare(activeCard)}
+                  className="flex-1 py-3 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
+                >
+                  {sharingId === activeCard.id ? (
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <><Share2 size={14} /> Share</>
                   )}
-
-                  {/* Actions */}
-                  <div className="flex gap-2.5 pt-1">
-                    <button
-                      onClick={() => handleShare(activeCard)}
-                      className="flex-1 py-3 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
-                    >
-                      {sharingId === activeCard.id ? (
-                        <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                      ) : (
-                        <><Share2 size={14} /> Share</>
-                      )}
-                    </button>
-                    <button
-                      onClick={() => handleDownload(activeCard)}
-                      className="w-12 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center cursor-pointer active:scale-95"
-                      title="Download"
-                    >
-                      {downloadingId === activeCard.id ? (
-                        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <Download size={18} />
-                      )}
-                    </button>
-                    <button
-                      onClick={() => setPendingDelete(activeCard)}
-                      className="w-12 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer active:scale-95"
-                      title="Delete"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                </div>
+                </button>
+                <button
+                  onClick={() => handleDownload(activeCard)}
+                  className="w-12 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center cursor-pointer active:scale-95"
+                  title="Download"
+                >
+                  {downloadingId === activeCard.id ? (
+                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <Download size={18} />
+                  )}
+                </button>
+                <button
+                  onClick={() => setPendingDelete(activeCard)}
+                  className="w-12 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer active:scale-95"
+                  title="Delete"
+                >
+                  <Trash2 size={18} />
+                </button>
               </div>
             </motion.div>
           </div>
