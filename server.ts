@@ -20,6 +20,12 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // Allow Google Sign-In popups to postMessage back to us.
+  app.use((_req, res, next) => {
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    next();
+  });
+
   // Enable JSON request body parsing with size limits for high-res images
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
