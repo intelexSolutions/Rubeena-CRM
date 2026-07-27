@@ -1,4 +1,5 @@
-import mysql, { Connection } from "mysql2/promise";
+import mysql from "mysql2/promise";
+import type { Connection } from "mysql2/promise";
 
 // Reads DB credentials from environment variables.
 // Local dev: from .env (git-ignored). Production: set in Vercel Project Settings.
