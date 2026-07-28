@@ -12,8 +12,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [hasSearched, setHasSearched] = useState(false);
   const [searchedCard, setSearchedCard] = useState<CardItem | null>(null);
-  const [activeCard, setActiveCard] = useState<CardItem | null>(null);
-  
+
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
 
@@ -33,6 +32,13 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
 
     setSearchedCard(matched || null);
     setHasSearched(true);
+  };
+
+  // Return from the result page back to the search form.
+  const resetSearch = () => {
+    setHasSearched(false);
+    setSearchedCard(null);
+    setSearchQuery("");
   };
 
   const handleDownload = async (e: React.MouseEvent, card: CardItem) => {
@@ -111,6 +117,116 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
     }
   };
 
+  // ─── RESULT PAGE ─── shown full-screen after a successful lookup.
+  if (hasSearched && searchedCard) {
+    const card = searchedCard;
+    return (
+      <motion.div
+        key="result-page"
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        className="flex-grow flex flex-col pb-24 w-full max-w-lg mx-auto min-h-screen"
+      >
+        {/* Header with back-to-search */}
+        <header className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md w-full border-b border-outline-variant/10">
+          <div className="flex items-center gap-3 px-4 h-16">
+            <button
+              onClick={resetSearch}
+              className="w-10 h-10 rounded-xl flex items-center justify-center bg-white border border-outline-variant/60 hover:bg-surface-container-high active:scale-95 transition-all cursor-pointer text-on-surface"
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">
+                Search Result
+              </span>
+              <h1 className="text-sm font-black tracking-tight text-on-surface">
+                Article {card.articleNumber}
+              </h1>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-grow flex flex-col p-4 gap-4">
+          {/* Large image */}
+          <div className="w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40">
+            <img
+              src={card.imageUrl}
+              alt={card.title}
+              className="w-full max-h-[55vh] object-contain"
+              referrerPolicy="no-referrer"
+            />
+          </div>
+
+          {/* Details */}
+          <div className="bg-white rounded-3xl border border-outline-variant/60 shadow-xs p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="bg-slate-900 text-white text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                <Sparkles size={11} className="text-primary" />
+                Article {card.articleNumber}
+              </span>
+            </div>
+
+            <h2 className="text-2xl font-black tracking-tight text-on-surface">
+              Article {card.articleNumber || "N/A"}
+            </h2>
+
+            <div className="border-t border-outline-variant/30 pt-3 mt-3">
+              <div className="flex items-center gap-2.5 text-xs text-on-surface-variant">
+                <Calendar size={14} className="text-outline" />
+                <div>
+                  <p className="text-[10px] uppercase font-bold text-outline">Date Added</p>
+                  <p className="font-semibold mt-0.5">
+                    {new Date(card.createdAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {card.description && (
+              <p className="text-sm text-on-surface-variant leading-relaxed mt-3">
+                {card.description}
+              </p>
+            )}
+          </div>
+        </main>
+
+        {/* Sticky action footer — always visible */}
+        <div className="sticky bottom-0 z-30 bg-surface/95 backdrop-blur-md border-t border-outline-variant/20 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="w-full max-w-lg mx-auto flex gap-2.5">
+            <button
+              onClick={(e) => handleShare(e, card)}
+              className="flex-1 py-3.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
+            >
+              {sharingId === card.id ? (
+                <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+              ) : (
+                <><Share2 size={15} /> Share</>
+              )}
+            </button>
+            <button
+              onClick={(e) => handleDownload(e, card)}
+              disabled={downloadingId === card.id}
+              className="w-14 rounded-xl flex items-center justify-center bg-surface-container hover:bg-surface-container-high text-on-surface cursor-pointer active:scale-95 disabled:opacity-50"
+              title="Download"
+            >
+              {downloadingId === card.id ? (
+                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Download size={18} strokeWidth={2.5} />
+              )}
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+
+  // ─── SEARCH FORM ─── (default, and "not found" state)
   return (
     <div id="view-search" className="flex-grow flex flex-col pb-24 w-full max-w-lg mx-auto min-h-screen relative">
       {/* Sticky Top Header bar with Back Button */}
@@ -122,7 +238,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
           >
             <ArrowLeft size={20} />
           </button>
-          
+
           <div className="flex flex-col">
             <span className="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">Archive Retrieval</span>
             <h1 className="text-sm font-black tracking-tight text-on-surface">Footwear Factory Search</h1>
@@ -133,7 +249,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
       {/* Main layout containing the search form and results */}
       <main className="p-4 flex-grow flex flex-col">
         {/* Animated layout box to support shifting center-center to top-center */}
-        <motion.div 
+        <motion.div
           layout
           transition={{ type: "spring", damping: 25, stiffness: 180 }}
           className={`flex flex-col w-full ${
@@ -142,7 +258,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
         >
           {/* Main Title / Inscription (only visible prior to search) */}
           {!hasSearched && (
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               className="text-center mb-8"
@@ -178,12 +294,12 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
                   className="bg-transparent border-none focus:outline-none w-full text-on-surface placeholder-on-surface-variant/30 font-bold text-sm tracking-widest"
                 />
                 {searchQuery && (
-                  <button 
+                  <button
                     onClick={() => {
                       setSearchQuery("");
                       setHasSearched(false);
                       setSearchedCard(null);
-                    }} 
+                    }}
                     className="text-on-surface-variant hover:text-on-surface p-1 cursor-pointer"
                   >
                     <X size={15} />
@@ -206,191 +322,29 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
           </div>
         </motion.div>
 
-        {/* Results Container displayed below */}
+        {/* Not-found message */}
         <div className="flex-grow">
           <AnimatePresence mode="wait">
-            {hasSearched && (
+            {hasSearched && !searchedCard && (
               <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, y: -20 }}
                 transition={{ duration: 0.25 }}
-                className="space-y-6"
+                className="bg-white rounded-[2rem] border border-outline-variant/60 p-8 text-center"
               >
-                {searchedCard ? (
-                  <div 
-                    onClick={() => setActiveCard(searchedCard)}
-                    className="bg-white rounded-[2rem] overflow-hidden shadow-xs border border-outline-variant/60 cursor-pointer hover:shadow-md transition-all group duration-200"
-                  >
-                    {/* Card Image */}
-                    <div className="aspect-[4/3] w-full overflow-hidden relative bg-surface-container">
-                      <img
-                        src={searchedCard.imageUrl}
-                        alt={searchedCard.title}
-                        className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-500"
-                        referrerPolicy="no-referrer"
-                      />
-                      <div className="absolute top-4 left-4 bg-slate-900/90 backdrop-blur-md text-white text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md">
-                        <Sparkles size={11} className="text-primary" />
-                        Article {searchedCard.articleNumber}
-                      </div>
-                    </div>
-
-                    {/* Card Details */}
-                    <div className="p-6">
-                      <div className="flex justify-between items-center">
-                        <h3 className="font-black text-xl text-on-surface tracking-tight group-hover:text-primary transition-colors">
-                          Article {searchedCard.articleNumber}
-                        </h3>
-                        
-                        {/* Quick action buttons */}
-                        <div className="flex gap-2.5 flex-shrink-0">
-                          {/* Download */}
-                          <button
-                            onClick={(e) => handleDownload(e, searchedCard)}
-                            disabled={downloadingId === searchedCard.id}
-                            className="w-10 h-10 rounded-xl flex items-center justify-center bg-surface-container-low border border-outline-variant/40 hover:bg-primary hover:text-white text-primary transition-all duration-150 cursor-pointer shadow-xs"
-                            title="Download"
-                          >
-                            {downloadingId === searchedCard.id ? (
-                              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <Download size={16} strokeWidth={2.5} />
-                            )}
-                          </button>
-
-                          {/* Share */}
-                          <button
-                            onClick={(e) => handleShare(e, searchedCard)}
-                            className="w-10 h-10 rounded-xl flex items-center justify-center bg-surface-container-low border border-outline-variant/40 hover:bg-primary hover:text-white text-primary transition-all duration-150 relative cursor-pointer shadow-xs"
-                            title="Share"
-                          >
-                            {sharingId === searchedCard.id ? (
-                              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <Share2 size={16} strokeWidth={2.5} />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="bg-white rounded-[2rem] border border-outline-variant/60 p-8 text-center"
-                  >
-                    <div className="w-14 h-14 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                      <HelpCircle size={28} />
-                    </div>
-                    <h3 className="text-base font-black text-on-surface">Article Code Not Located</h3>
-                    <p className="text-xs text-on-surface-variant max-w-xs mx-auto mt-2 leading-relaxed">
-                      We couldn't find an active footwear item matching "<span className="font-bold">{searchQuery}</span>". Please query article <span className="font-bold">001</span>, <span className="font-bold">002</span>, or <span className="font-bold">003</span>.
-                    </p>
-                  </motion.div>
-                )}
+                <div className="w-14 h-14 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <HelpCircle size={28} />
+                </div>
+                <h3 className="text-base font-black text-on-surface">Article Code Not Located</h3>
+                <p className="text-xs text-on-surface-variant max-w-xs mx-auto mt-2 leading-relaxed">
+                  We couldn't find an active footwear item matching "<span className="font-bold">{searchQuery}</span>". Please check the article number and try again.
+                </p>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </main>
-
-      {/* Detail Modal Component */}
-      <AnimatePresence>
-        {activeCard && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setActiveCard(null)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-            />
-
-            {/* Modal Box */}
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 220 }}
-              className="relative w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh] sm:max-h-[85vh]"
-            >
-              {/* Header actions */}
-              <div className="absolute top-4 right-4 z-20">
-                <button
-                  onClick={() => setActiveCard(null)}
-                  className="w-9 h-9 rounded-full bg-black/50 text-white hover:bg-black/70 flex items-center justify-center cursor-pointer transition-all active:scale-95 shadow-md"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Image — capped height so the footer always fits */}
-              <div className="w-full bg-black flex-shrink-0 flex items-center justify-center">
-                <img
-                  src={activeCard.imageUrl}
-                  alt={activeCard.title}
-                  className="w-full max-h-[40vh] object-contain"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
-
-              {/* Scrollable info */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-5">
-                <h2 className="text-xl font-black tracking-tight text-on-surface">
-                  Article {activeCard.articleNumber || "N/A"}
-                </h2>
-                <div className="border-t border-outline-variant/30 pt-3 mt-3">
-                  <div className="flex items-center gap-2.5 text-xs text-on-surface-variant">
-                    <Calendar size={14} className="text-outline" />
-                    <div>
-                      <p className="text-[10px] uppercase font-bold text-outline">Date Added</p>
-                      <p className="font-semibold mt-0.5">
-                        {new Date(activeCard.createdAt).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                {activeCard.description && (
-                  <p className="text-sm text-on-surface-variant leading-relaxed mt-3">{activeCard.description}</p>
-                )}
-              </div>
-
-              {/* Sticky footer actions — always visible */}
-              <div className="flex-shrink-0 border-t border-outline-variant/20 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex gap-2.5">
-                <button
-                  onClick={(e) => handleShare(e, activeCard)}
-                  className="flex-1 py-3 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
-                >
-                  {sharingId === activeCard.id ? (
-                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <><Share2 size={14} /> Share</>
-                  )}
-                </button>
-                <button
-                  onClick={(e) => handleDownload(e, activeCard)}
-                  disabled={downloadingId === activeCard.id}
-                  className="w-12 rounded-xl flex items-center justify-center bg-surface-container hover:bg-surface-container-high text-on-surface cursor-pointer active:scale-95 disabled:opacity-50"
-                  title="Download"
-                >
-                  {downloadingId === activeCard.id ? (
-                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <Download size={18} strokeWidth={2.5} />
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
