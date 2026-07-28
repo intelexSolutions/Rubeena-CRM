@@ -17,18 +17,22 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
 
+  // Match the upload-side normalisation exactly: a purely numeric code is
+  // left-padded to 3 digits ("25" → "025"), anything else is kept as-is.
+  // Longer codes keep their length, so "025" and "0025" stay distinct.
+  const normalizeArticle = (raw: string) => {
+    const t = raw.trim();
+    return /^\d+$/.test(t) ? t.padStart(3, "0") : t;
+  };
+
   const handleSearch = () => {
     if (!searchQuery.trim()) return;
 
-    // Normalize query to match "001", "002", "003" format
-    const trimmed = searchQuery.trim();
-    let normalized = trimmed;
-    if (/^\d+$/.test(trimmed)) {
-      normalized = trimmed.padStart(3, "0");
-    }
+    const normalized = normalizeArticle(searchQuery);
 
+    // Exact article-number match only (no fuzzy/substring matching).
     const matched = cards.find(
-      (c) => c.articleNumber === normalized || c.id.includes(normalized)
+      (c) => c.articleNumber && normalizeArticle(c.articleNumber) === normalized
     );
 
     setSearchedCard(matched || null);
