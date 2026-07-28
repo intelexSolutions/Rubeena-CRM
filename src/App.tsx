@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { User, CardItem, ViewName } from "./types";
 import { getStoredUser, getToken, saveSession, clearSession, authedFetch } from "./lib/session";
+import { useBackButton } from "./lib/useBackButton";
 import Header from "./components/Header";
 import Navbar from "./components/Navbar";
 import LoginView from "./components/LoginView";
@@ -94,6 +95,12 @@ export default function App() {
     }
     setCards((prev) => prev.filter((c) => c.id !== id));
   };
+
+  // Hardware/browser Back on any sub-view returns home instead of exiting.
+  useBackButton(!!user && currentView !== "home" && currentView !== "login", () => {
+    setCurrentView("home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 
   const handleNavigate = (view: ViewName) => {
     if (!user && view !== "login") {

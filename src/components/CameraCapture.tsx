@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Camera, X, RefreshCw, AlertTriangle, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 
@@ -100,8 +101,14 @@ export default function CameraCapture({ onCapture, onClose }: CameraCaptureProps
     setFacingMode((prev) => (prev === "user" ? "environment" : "user"));
   };
 
-  return (
-    <div className="fixed inset-0 bg-black z-50 flex flex-col justify-between p-6">
+  return createPortal(
+    <div
+      className="fixed inset-0 bg-black z-[100] flex flex-col justify-between p-6"
+      style={{
+        paddingTop: "max(1.5rem, env(safe-area-inset-top))",
+        paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
+      }}
+    >
       {/* Top Controls */}
       <div className="flex items-center justify-between z-10">
         <div className="flex items-center gap-2 text-white">
@@ -211,6 +218,7 @@ export default function CameraCapture({ onCapture, onClose }: CameraCaptureProps
         {/* Dummy placeholder for spacing symmetry */}
         <div className="w-12 h-12" />
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

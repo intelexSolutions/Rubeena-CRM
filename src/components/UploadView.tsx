@@ -5,6 +5,7 @@ import { CardItem, ViewName } from "../types";
 import CameraCapture from "./CameraCapture";
 import { compressImage, formatBytes } from "../lib/compress";
 import { authedFetch } from "../lib/session";
+import { useBackButton } from "../lib/useBackButton";
 
 interface UploadViewProps {
   onAddCard: (card: CardItem) => void;
@@ -26,6 +27,9 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   const [publishError, setPublishError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Hardware/browser Back closes the camera instead of exiting the app.
+  useBackButton(showCamera, () => setShowCamera(false));
 
   const resetForm = () => {
     setDescription("");

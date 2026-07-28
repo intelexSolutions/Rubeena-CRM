@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Download, Share2, Calendar, X, Sparkles, Search, HelpCircle } from "lucide-react";
 import { CardItem, ViewName } from "../types";
+import { useBackButton } from "../lib/useBackButton";
 
 interface SearchViewProps {
   cards: CardItem[];
@@ -40,6 +41,9 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
     setSearchedCard(null);
     setSearchQuery("");
   };
+
+  // Hardware/browser Back on the result page returns to the search form.
+  useBackButton(hasSearched, resetSearch);
 
   const handleDownload = async (e: React.MouseEvent, card: CardItem) => {
     e.stopPropagation();
@@ -193,11 +197,9 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
               </p>
             )}
           </div>
-        </main>
 
-        {/* Sticky action footer — always visible */}
-        <div className="sticky bottom-0 z-30 bg-surface/95 backdrop-blur-md border-t border-outline-variant/20 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="w-full max-w-lg mx-auto flex gap-2.5">
+          {/* Action buttons — inline so they clear the bottom navbar */}
+          <div className="flex gap-2.5">
             <button
               onClick={(e) => handleShare(e, card)}
               className="flex-1 py-3.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
@@ -221,7 +223,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
               )}
             </button>
           </div>
-        </div>
+        </main>
       </motion.div>
     );
   }

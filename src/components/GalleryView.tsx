@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Trash2, Calendar, ImageOff, AlertTriangle, Share2, Download } from "lucide-react";
 import { CardItem, ViewName } from "../types";
+import { useBackButton } from "../lib/useBackButton";
 
 interface GalleryViewProps {
   cards: CardItem[];
@@ -27,6 +28,10 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  // Hardware/browser Back closes the open dialog/page first, then the detail page.
+  useBackButton(!!activeCard, () => setActiveCard(null));
+  useBackButton(!!pendingDelete, () => setPendingDelete(null));
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -169,11 +174,9 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
                 </p>
               )}
             </div>
-          </main>
 
-          {/* Sticky action footer — always visible */}
-          <div className="sticky bottom-0 z-30 bg-surface/95 backdrop-blur-md border-t border-outline-variant/20 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <div className="w-full max-w-lg mx-auto flex gap-2.5">
+            {/* Action buttons — inline so they clear the bottom navbar */}
+            <div className="flex gap-2.5">
               <button
                 onClick={() => handleShare(card)}
                 className="flex-1 py-3.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
@@ -203,7 +206,7 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
                 <Trash2 size={18} />
               </button>
             </div>
-          </div>
+          </main>
         </motion.div>
 
         {/* Delete confirmation */}
