@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Download, Share2, Calendar, X, Sparkles, Search, HelpCircle } from "lucide-react";
+import { ArrowLeft, Download, Share2, Calendar, X, Sparkles, Search, HelpCircle, Tag } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 import { useBackButton } from "../lib/useBackButton";
+import ImageViewer from "./ImageViewer";
 
 interface SearchViewProps {
   cards: CardItem[];
@@ -16,6 +17,15 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pop the keyboard automatically when the search tab opens — no need to tap
+  // the field first. (autoFocus alone is unreliable after a view transition.)
+  useEffect(() => {
+    if (!hasSearched) inputRef.current?.focus();
+  }, [hasSearched]);
 
   // Match the upload-side normalisation exactly: a purely numeric code is
   // left-padded to 3 digits ("25" → "025"), anything else is kept as-is.
@@ -102,12 +112,17 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
         type: blob.type || "image/jpeg",
       });
 
+      // Caption sent alongside the image: article number (+ price if set).
+      const caption = `Article ${card.articleNumber || ""}`.trim() +
+        (card.price ? ` — ₹${card.price}` : "");
+
       // Preferred: native share sheet with the image file attached.
       if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
             files: [file],
-            title: card.title || `Article ${card.articleNumber || ""}`,
+            title: caption,
+            text: caption,
           });
           return;
         } catch (err: any) {
@@ -156,15 +171,28 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
         </header>
 
         <main className="flex-grow flex flex-col p-4 gap-4">
-          {/* Large image */}
-          <div className="w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40">
+          {/* Large image — tap to open the full-screen viewer */}
+          <button
+            onClick={() => setViewerOpen(true)}
+            className="w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40 cursor-zoom-in active:scale-[0.99] transition-transform"
+          >
             <img
               src={card.imageUrl}
               alt={card.title}
               className="w-full max-h-[55vh] object-contain"
               referrerPolicy="no-referrer"
             />
-          </div>
+          </button>
+
+          <AnimatePresence>
+            {viewerOpen && (
+              <ImageViewer
+                src={card.imageUrl}
+                caption={`Article ${card.articleNumber || ""}`}
+                onClose={() => setViewerOpen(false)}
+              />
+            )}
+          </AnimatePresence>
 
           {/* Details */}
           <div className="bg-white rounded-3xl border border-outline-variant/60 shadow-xs p-5">
@@ -178,6 +206,13 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
             <h2 className="text-2xl font-black tracking-tight text-on-surface">
               Article {card.articleNumber || "N/A"}
             </h2>
+
+            {card.price && (
+              <div className="flex items-center gap-2 mt-2">
+                <Tag size={15} className="text-primary" />
+                <span className="text-xl font-black text-primary">₹{card.price}</span>
+              </div>
+            )}
 
             <div className="border-t border-outline-variant/30 pt-3 mt-3">
               <div className="flex items-center gap-2.5 text-xs text-on-surface-variant">
@@ -286,6 +321,8 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
               <div className="relative flex items-center h-12 bg-surface-container-low rounded-2xl border border-outline-variant/60 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all px-4">
                 <Search size={18} className="text-on-surface-variant/50 mr-2.5 flex-shrink-0" />
                 <input
+                  ref={inputRef}
+                  autoFocus
                   type="text"
                   pattern="[0-9]*"
                   inputMode="numeric"

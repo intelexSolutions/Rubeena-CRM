@@ -52,6 +52,15 @@ export async function ensureSchema(conn: Connection): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  // Migration: add the optional price column to pre-existing tables.
+  // CREATE TABLE IF NOT EXISTS won't alter an existing table, so add it
+  // explicitly and swallow the "Duplicate column" error when it's present.
+  try {
+    await conn.query(`ALTER TABLE cards ADD COLUMN price VARCHAR(32) NULL`);
+  } catch (err: any) {
+    if (err?.code !== "ER_DUP_FIELDNAME") throw err;
+  }
+
   // Whitelist of Google accounts allowed to sign in. Admins can manage it.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS allowed_users (

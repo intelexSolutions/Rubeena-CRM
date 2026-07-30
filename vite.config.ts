@@ -16,8 +16,8 @@ export default defineConfig(() => {
         // Keep the service worker OFF during local dev to avoid caching surprises.
         devOptions: {enabled: false},
         manifest: {
-          name: 'Rubeena — Footwear Catalog',
-          short_name: 'Rubeena',
+          name: 'Rubeena Enterprises — Footwear Catalog',
+          short_name: 'Rubeena Enterprises',
           description: 'Footwear article catalog with instant image search.',
           theme_color: '#4f46e5',
           background_color: '#f8fafc',

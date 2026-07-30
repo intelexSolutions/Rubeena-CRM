@@ -16,9 +16,9 @@ export default function Header({ user, onLogout, onNavigate }: HeaderProps) {
     <header className="w-full sticky top-0 z-40 bg-surface/90 backdrop-blur-md shadow-xs border-b border-outline-variant/10 flex items-center justify-between px-4 sm:px-6 h-14">
       <button
         onClick={() => onNavigate("home")}
-        className="font-extrabold text-xl tracking-tight text-primary cursor-pointer"
+        className="font-extrabold text-lg sm:text-xl tracking-tight text-primary cursor-pointer"
       >
-        Rubeena
+        Rubeena Enterprises
       </button>
 
       {user && (

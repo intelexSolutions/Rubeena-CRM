@@ -12,6 +12,7 @@ export interface CardMeta {
   createdAt: string;
   isUserUploaded: boolean;
   articleNumber?: string;
+  price?: string;
 }
 
 export interface CreateCardInput {
@@ -19,6 +20,7 @@ export interface CreateCardInput {
   category?: Category;
   description?: string;
   articleNumber?: string;
+  price?: string;
   mimeType: string;
   base64Data: string; // compressed image, base64 (no data: prefix)
 }
@@ -35,7 +37,7 @@ export async function listCards(): Promise<CardMeta[]> {
   try {
     await ensureSchema(conn);
     const [rows] = await conn.query(
-      `SELECT id, title, category, description, article_number, is_user_uploaded, created_at
+      `SELECT id, title, category, description, article_number, price, is_user_uploaded, created_at
        FROM cards ORDER BY created_at ASC`
     );
     return (rows as any[]).map((r) => ({
@@ -47,6 +49,7 @@ export async function listCards(): Promise<CardMeta[]> {
       createdAt: new Date(r.created_at).toISOString(),
       isUserUploaded: !!r.is_user_uploaded,
       articleNumber: r.article_number || undefined,
+      price: r.price || undefined,
     }));
   } finally {
     await conn.end();
@@ -64,6 +67,8 @@ export async function createCard(input: CreateCardInput): Promise<CardMeta> {
   if (!articleNumber) {
     throw new HttpError(400, "Article number is required.");
   }
+
+  const price = (input.price || "").trim();
 
   const category: Category = input.category || "Other";
   // Title is derived from the article number when not provided.
@@ -86,9 +91,9 @@ export async function createCard(input: CreateCardInput): Promise<CardMeta> {
     }
 
     await conn.query(
-      `INSERT INTO cards (id, title, category, description, article_number, mime_type, image_data, is_user_uploaded)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-      [id, title, category, description || "", articleNumber, mimeType, buffer]
+      `INSERT INTO cards (id, title, category, description, article_number, price, mime_type, image_data, is_user_uploaded)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [id, title, category, description || "", articleNumber, price || null, mimeType, buffer]
     );
     return {
       id,
@@ -99,6 +104,7 @@ export async function createCard(input: CreateCardInput): Promise<CardMeta> {
       createdAt: new Date().toISOString(),
       isUserUploaded: true,
       articleNumber,
+      price: price || undefined,
     };
   } finally {
     await conn.end();

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type TouchEvent } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Trash2, Calendar, ImageOff, AlertTriangle, Share2, Download } from "lucide-react";
+import { ArrowLeft, Trash2, Calendar, ImageOff, AlertTriangle, Share2, Download, ChevronLeft, ChevronRight, Tag } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 import { useBackButton } from "../lib/useBackButton";
+import ImageViewer from "./ImageViewer";
 
 interface GalleryViewProps {
   cards: CardItem[];
@@ -28,6 +29,11 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+
+  // Track the horizontal swipe on the detail image to move between items.
+  const touchStartX = useRef<number | null>(null);
+  const touchMoved = useRef(false);
 
   // Hardware/browser Back closes the open dialog/page first, then the detail page.
   useBackButton(!!activeCard, () => setActiveCard(null));
@@ -48,6 +54,33 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
     });
     return list;
   }, [cards, dateFilter, sortOrder]);
+
+  // Position of the open item within the current (filtered) list, for swipe/arrow nav.
+  const currentIndex = activeCard ? filtered.findIndex((c) => c.id === activeCard.id) : -1;
+  const goToOffset = (delta: number) => {
+    if (currentIndex === -1) return;
+    const next = filtered[currentIndex + delta];
+    if (next) setActiveCard(next);
+  };
+
+  const onTouchStart = (e: TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+    touchMoved.current = false;
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    if (touchStartX.current !== null && Math.abs(e.touches[0].clientX - touchStartX.current) > 10) {
+      touchMoved.current = true;
+    }
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    // A clear horizontal swipe moves to the previous / next item.
+    if (Math.abs(dx) > 60) {
+      goToOffset(dx < 0 ? 1 : -1); // swipe left → next, swipe right → previous
+    }
+  };
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -84,9 +117,11 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
       const file = new File([blob], `article-${card.articleNumber || "image"}.${ext}`, {
         type: blob.type || "image/jpeg",
       });
+      const caption = `Article ${card.articleNumber || ""}`.trim() +
+        (card.price ? ` — ₹${card.price}` : "");
       if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: card.title || `Article ${card.articleNumber || ""}` });
+          await navigator.share({ files: [file], title: caption, text: caption });
           return;
         } catch (err: any) {
           if (err?.name === "AbortError") return;
@@ -146,15 +181,58 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
           </header>
 
           <main className="flex-grow flex flex-col p-4 gap-4">
-            {/* Large image */}
-            <div className="w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40">
+            {/* Large image — swipe left/right for prev/next, tap to zoom */}
+            <div
+              className="relative w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40"
+              onTouchStart={onTouchStart}
+              onTouchMove={onTouchMove}
+              onTouchEnd={onTouchEnd}
+            >
               <img
                 src={card.imageUrl}
                 alt={card.title}
-                className="w-full max-h-[55vh] object-contain"
+                onClick={() => { if (!touchMoved.current) setViewerOpen(true); }}
+                className="w-full max-h-[55vh] object-contain cursor-zoom-in select-none"
                 referrerPolicy="no-referrer"
               />
+
+              {/* Prev / next arrows */}
+              {currentIndex > 0 && (
+                <button
+                  onClick={() => goToOffset(-1)}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-90 transition-all"
+                  title="Previous"
+                >
+                  <ChevronLeft size={22} />
+                </button>
+              )}
+              {currentIndex !== -1 && currentIndex < filtered.length - 1 && (
+                <button
+                  onClick={() => goToOffset(1)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-90 transition-all"
+                  title="Next"
+                >
+                  <ChevronRight size={22} />
+                </button>
+              )}
+
+              {/* Position indicator */}
+              {currentIndex !== -1 && (
+                <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] font-bold text-white/90 bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full">
+                  {currentIndex + 1} / {filtered.length}
+                </span>
+              )}
             </div>
+
+            <AnimatePresence>
+              {viewerOpen && (
+                <ImageViewer
+                  src={card.imageUrl}
+                  caption={`Article ${card.articleNumber || ""}`}
+                  onClose={() => setViewerOpen(false)}
+                />
+              )}
+            </AnimatePresence>
 
             {/* Details */}
             <div className="bg-white rounded-3xl border border-outline-variant/60 shadow-xs p-5 space-y-3">
@@ -163,6 +241,12 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
                 <h2 className="text-2xl font-black tracking-tight text-on-surface leading-tight">
                   {card.articleNumber || card.title}
                 </h2>
+                {card.price && (
+                  <p className="flex items-center gap-1.5 mt-1.5">
+                    <Tag size={15} className="text-primary" />
+                    <span className="text-xl font-black text-primary">₹{card.price}</span>
+                  </p>
+                )}
                 <p className="flex items-center gap-1.5 text-xs text-on-surface-variant mt-1">
                   <Calendar size={13} className="text-outline" />
                   {new Date(card.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}

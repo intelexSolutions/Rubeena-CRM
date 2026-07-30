@@ -7,6 +7,7 @@ export interface CardItem {
   createdAt: string;
   isUserUploaded?: boolean;
   articleNumber?: string;
+  price?: string;
 }
 
 export interface User {

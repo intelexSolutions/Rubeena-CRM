@@ -20,6 +20,7 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   // Form Fields
   const [description, setDescription] = useState("");
   const [articleNumber, setArticleNumber] = useState("");
+  const [price, setPrice] = useState("");
 
   // Compression feedback + upload state
   const [compressionInfo, setCompressionInfo] = useState<{ original: number; compressed: number } | null>(null);
@@ -34,6 +35,7 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   const resetForm = () => {
     setDescription("");
     setArticleNumber("");
+    setPrice("");
     setPublishError(null);
   };
 
@@ -99,6 +101,7 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
         body: JSON.stringify({
           description: description.trim(),
           articleNumber: articleNumber.trim(),
+          price: price.trim(),
           mimeType,
           base64Data,
         }),
@@ -236,6 +239,23 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
                   className="w-full px-3 py-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm font-bold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface tracking-widest"
                 />
                 <p className="text-[10px] text-outline pt-0.5">Must be unique — used to search this article later.</p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[10px] uppercase font-bold text-outline tracking-wider">
+                  Price <span className="text-outline/60 normal-case font-medium">(optional)</span>
+                </label>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-sm font-bold text-on-surface-variant/60">₹</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder="e.g. 499"
+                    className="w-full pl-7 pr-3 py-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm font-bold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface tracking-widest"
+                  />
+                </div>
               </div>
 
               <div className="space-y-1">

@@ -82,7 +82,7 @@ export default function LoginView({ onLogin }: LoginViewProps) {
             animate={{ scale: 1 }}
             className="text-4xl font-extrabold tracking-tight text-primary mb-2"
           >
-            Rubeena
+            Rubeena Enterprises
           </motion.h1>
           <p className="text-sm font-medium text-on-surface-variant">I remember your articles</p>
         </div>
