@@ -1,6 +1,6 @@
 import React, { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, UploadCloud, Camera, Check, Trash2 } from "lucide-react";
+import { ArrowLeft, FolderOpen, Camera, Check, Trash2 } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 import CameraCapture from "./CameraCapture";
 import { compressImage, formatBytes } from "../lib/compress";
@@ -170,17 +170,17 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`w-full aspect-[4/3] bg-white rounded-[2rem] flex flex-col items-center justify-center gap-4 hover:bg-slate-100 transition-all active:scale-98 shadow-xs border border-outline-variant/60 duration-200 cursor-pointer ${
+              className={`w-full h-40 bg-white rounded-[2rem] flex flex-col items-center justify-center gap-3 hover:bg-slate-100 transition-all active:scale-98 shadow-xs border border-outline-variant/60 duration-200 cursor-pointer ${
                 isDragOver ? "border-dashed border-primary bg-primary/5" : ""
               }`}
             >
-              <div className="w-12 h-12 bg-primary text-white rounded-2xl flex items-center justify-center shadow-md">
-                <UploadCloud size={24} strokeWidth={2.5} />
+              <div className="w-12 h-12 bg-amber-100 text-amber-500 rounded-2xl flex items-center justify-center shadow-sm">
+                <FolderOpen size={24} strokeWidth={2.5} />
               </div>
               <div className="text-center px-4">
                 <span className="font-black text-base text-on-surface tracking-tight block">Upload from Gallery</span>
-                <p className="text-xs text-on-surface-variant leading-relaxed mt-1.5 px-3">
-                  Select or drag a photo of the article from your device
+                <p className="text-xs text-on-surface-variant leading-relaxed mt-1 px-3">
+                  Select or drag a photo from your device
                 </p>
               </div>
             </button>
@@ -193,10 +193,17 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
 
             <button
               onClick={() => setShowCamera(true)}
-              className="w-full py-4 bg-white border border-outline-variant/60 hover:border-primary hover:bg-slate-50 rounded-[1.5rem] flex items-center justify-center gap-2.5 transition-all active:scale-95 duration-150 cursor-pointer"
+              className="w-full h-40 bg-white rounded-[2rem] flex flex-col items-center justify-center gap-3 hover:bg-slate-100 border border-outline-variant/60 shadow-xs transition-all active:scale-98 duration-200 cursor-pointer"
             >
-              <Camera size={18} className="text-primary" />
-              <span className="font-bold text-xs text-on-surface uppercase tracking-wider">Take a Photo</span>
+              <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shadow-sm">
+                <Camera size={24} strokeWidth={2.5} />
+              </div>
+              <div className="text-center px-4">
+                <span className="font-black text-base text-on-surface tracking-tight block">Take a Photo</span>
+                <p className="text-xs text-on-surface-variant leading-relaxed mt-1 px-3">
+                  Capture the article with your camera
+                </p>
+              </div>
             </button>
           </motion.div>
         ) : (
