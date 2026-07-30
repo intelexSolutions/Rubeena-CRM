@@ -5,10 +5,11 @@ import { User, CardItem, ViewName } from "../types";
 interface HomeViewProps {
   user: User;
   cards: CardItem[];
+  cardsLoaded?: boolean;
   onNavigate: (view: ViewName) => void;
 }
 
-export default function HomeView({ user, cards, onNavigate }: HomeViewProps) {
+export default function HomeView({ user, cards, cardsLoaded = true, onNavigate }: HomeViewProps) {
   // Get time of day greeting
   const getGreeting = () => {
     const hr = new Date().getHours();
@@ -17,7 +18,20 @@ export default function HomeView({ user, cards, onNavigate }: HomeViewProps) {
     return "Good evening";
   };
 
-  const totalAssetsCount = cards.length;
+  // Last known count from a previous session — lets us show the real number
+  // immediately instead of flashing "0" while the fetch is in flight.
+  const cachedCount = (() => {
+    const v = parseInt(localStorage.getItem("rubeena_asset_count") || "", 10);
+    return Number.isNaN(v) ? null : v;
+  })();
+
+  // While still loading, prefer any cards already in memory, else the cached
+  // count. Once loaded, the live count is authoritative.
+  const totalAssetsCount = cardsLoaded
+    ? cards.length
+    : cards.length > 0
+      ? cards.length
+      : cachedCount;
 
   return (
     <div id="view-home" className="flex-grow flex flex-col p-6 pb-24 max-w-lg mx-auto w-full">
@@ -48,7 +62,11 @@ export default function HomeView({ user, cards, onNavigate }: HomeViewProps) {
             <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Total Assets</span>
           </div>
           <div className="flex items-baseline gap-2 mt-4">
-            <span className="text-5xl font-black text-on-surface leading-none">{totalAssetsCount}</span>
+            {totalAssetsCount === null ? (
+              <span className="h-12 w-16 rounded-xl bg-surface-container animate-pulse" />
+            ) : (
+              <span className="text-5xl font-black text-on-surface leading-none">{totalAssetsCount}</span>
+            )}
           </div>
         </div>
       </motion.div>

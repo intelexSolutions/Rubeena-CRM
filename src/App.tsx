@@ -23,6 +23,9 @@ export default function App() {
 
   // 3. Collection state — loaded from the database.
   const [cards, setCards] = useState<CardItem[]>([]);
+  // Have the cards finished their first load? Used to avoid flashing a "0"
+  // asset count on the home screen before the fetch resolves.
+  const [cardsLoaded, setCardsLoaded] = useState(false);
 
   // Validate the stored session against the server on load.
   useEffect(() => {
@@ -51,9 +54,15 @@ export default function App() {
         const res = await fetch("/api/cards");
         if (!res.ok) throw new Error(`Failed to load cards (${res.status})`);
         const dbCards: CardItem[] = await res.json();
-        if (!cancelled) setCards(dbCards);
+        if (!cancelled) {
+          setCards(dbCards);
+          // Remember the count so the next load shows it instantly (no "0" flash).
+          try { localStorage.setItem("rubeena_asset_count", String(dbCards.length)); } catch {}
+        }
       } catch (err) {
         console.error("Could not load cards from database:", err);
+      } finally {
+        if (!cancelled) setCardsLoaded(true);
       }
     })();
     return () => {
@@ -119,7 +128,7 @@ export default function App() {
     }
     switch (currentView) {
       case "home":
-        return <HomeView user={user} cards={cards} onNavigate={handleNavigate} />;
+        return <HomeView user={user} cards={cards} cardsLoaded={cardsLoaded} onNavigate={handleNavigate} />;
       case "search":
         return <SearchView cards={cards} onNavigate={handleNavigate} />;
       case "upload":
@@ -130,10 +139,10 @@ export default function App() {
         return user.isAdmin ? (
           <AdminView currentEmail={user.email || ""} onNavigate={handleNavigate} />
         ) : (
-          <HomeView user={user} cards={cards} onNavigate={handleNavigate} />
+          <HomeView user={user} cards={cards} cardsLoaded={cardsLoaded} onNavigate={handleNavigate} />
         );
       default:
-        return <HomeView user={user} cards={cards} onNavigate={handleNavigate} />;
+        return <HomeView user={user} cards={cards} cardsLoaded={cardsLoaded} onNavigate={handleNavigate} />;
     }
   };
 
