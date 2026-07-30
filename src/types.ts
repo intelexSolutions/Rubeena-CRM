@@ -16,11 +16,13 @@ export interface User {
   picture?: string;
   email?: string;
   isAdmin?: boolean;
+  isMaintainer?: boolean;
 }
 
 export interface AllowedUser {
   email: string;
   isAdmin: boolean;
+  isMaintainer: boolean;
   addedBy?: string;
   createdAt: string;
 }

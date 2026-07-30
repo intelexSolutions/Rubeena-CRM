@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, ShieldCheck, UserPlus, Trash2, Crown, Loader2 } from "lucide-react";
+import { ArrowLeft, ShieldCheck, UserPlus, Trash2, Crown, Wrench, Loader2 } from "lucide-react";
 import { AllowedUser, ViewName } from "../types";
 import { authedFetch } from "../lib/session";
 
@@ -16,6 +16,7 @@ export default function AdminView({ currentEmail, onNavigate }: AdminViewProps) 
 
   const [newEmail, setNewEmail] = useState("");
   const [newIsAdmin, setNewIsAdmin] = useState(false);
+  const [newIsMaintainer, setNewIsMaintainer] = useState(false);
   const [adding, setAdding] = useState(false);
   const [removingEmail, setRemovingEmail] = useState<string | null>(null);
 
@@ -47,12 +48,13 @@ export default function AdminView({ currentEmail, onNavigate }: AdminViewProps) 
       const res = await authedFetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: newEmail.trim(), isAdmin: newIsAdmin }),
+        body: JSON.stringify({ email: newEmail.trim(), isAdmin: newIsAdmin, isMaintainer: newIsMaintainer }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not add user.");
       setNewEmail("");
       setNewIsAdmin(false);
+      setNewIsMaintainer(false);
       await load();
     } catch (err: any) {
       setError(err.message || "Could not add user.");
@@ -123,6 +125,15 @@ export default function AdminView({ currentEmail, onNavigate }: AdminViewProps) 
               />
               Make this person an admin (can manage access)
             </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-on-surface-variant cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={newIsMaintainer}
+                onChange={(e) => setNewIsMaintainer(e.target.checked)}
+                className="w-4 h-4 accent-primary cursor-pointer"
+              />
+              Make this person a maintainer (can delete catalog items)
+            </label>
             <button
               type="submit"
               disabled={!newEmail.trim() || adding}
@@ -170,10 +181,13 @@ export default function AdminView({ currentEmail, onNavigate }: AdminViewProps) 
                         {isSelf && <span className="text-[10px] text-outline font-semibold">(you)</span>}
                       </p>
                       <p className="text-[10px] text-outline">
-                        {u.isAdmin ? "Administrator" : "Member"}
+                        {u.isAdmin ? "Administrator" : u.isMaintainer ? "Maintainer" : "Member"}
                         {u.addedBy ? ` · added by ${u.addedBy}` : ""}
                       </p>
                     </div>
+                    {u.isMaintainer && (
+                      <Wrench size={14} className="text-emerald-600 flex-shrink-0" />
+                    )}
                     {u.isAdmin && (
                       <Crown size={15} className="text-amber-500 flex-shrink-0" />
                     )}

@@ -10,11 +10,13 @@ export interface SessionUser {
   name?: string;
   picture?: string;
   isAdmin: boolean;
+  isMaintainer: boolean;
 }
 
 export interface AllowedUser {
   email: string;
   isAdmin: boolean;
+  isMaintainer: boolean;
   addedBy?: string;
   createdAt: string;
 }
@@ -59,7 +61,13 @@ function authSecret(): string {
 
 export function issueSession(user: SessionUser): string {
   return jwt.sign(
-    { email: user.email, name: user.name, picture: user.picture, isAdmin: user.isAdmin },
+    {
+      email: user.email,
+      name: user.name,
+      picture: user.picture,
+      isAdmin: user.isAdmin,
+      isMaintainer: user.isMaintainer,
+    },
     authSecret(),
     { expiresIn: "7d" }
   );
@@ -67,7 +75,13 @@ export function issueSession(user: SessionUser): string {
 
 export function verifySession(token: string): SessionUser {
   const d = jwt.verify(token, authSecret()) as any;
-  return { email: d.email, name: d.name, picture: d.picture, isAdmin: !!d.isAdmin };
+  return {
+    email: d.email,
+    name: d.name,
+    picture: d.picture,
+    isAdmin: !!d.isAdmin,
+    isMaintainer: !!d.isMaintainer,
+  };
 }
 
 // --- Extract + require a session from request headers ---
@@ -97,13 +111,22 @@ export function requireAdmin(headers: Headers): SessionUser {
   return user;
 }
 
+// Only maintainers may delete catalog items.
+export function requireMaintainer(headers: Headers): SessionUser {
+  const user = requireUser(headers);
+  if (!user.isMaintainer) {
+    throw new HttpError(403, "Only a maintainer can delete items.");
+  }
+  return user;
+}
+
 // --- Whitelist lookups / management (MySQL) ---
 export async function getAllowedUser(email: string): Promise<AllowedUser | null> {
   const conn = await getConnection();
   try {
     await ensureSchema(conn);
     const [rows] = await conn.query(
-      "SELECT email, is_admin, added_by, created_at FROM allowed_users WHERE email = ? LIMIT 1",
+      "SELECT email, is_admin, is_maintainer, added_by, created_at FROM allowed_users WHERE email = ? LIMIT 1",
       [email.toLowerCase()]
     );
     const r = (rows as any[])[0];
@@ -111,6 +134,7 @@ export async function getAllowedUser(email: string): Promise<AllowedUser | null>
       ? {
           email: r.email,
           isAdmin: !!r.is_admin,
+          isMaintainer: !!r.is_maintainer,
           addedBy: r.added_by || undefined,
           createdAt: new Date(r.created_at).toISOString(),
         }
@@ -125,11 +149,12 @@ export async function listAllowedUsers(): Promise<AllowedUser[]> {
   try {
     await ensureSchema(conn);
     const [rows] = await conn.query(
-      "SELECT email, is_admin, added_by, created_at FROM allowed_users ORDER BY is_admin DESC, created_at ASC"
+      "SELECT email, is_admin, is_maintainer, added_by, created_at FROM allowed_users ORDER BY is_admin DESC, is_maintainer DESC, created_at ASC"
     );
     return (rows as any[]).map((r) => ({
       email: r.email,
       isAdmin: !!r.is_admin,
+      isMaintainer: !!r.is_maintainer,
       addedBy: r.added_by || undefined,
       createdAt: new Date(r.created_at).toISOString(),
     }));
@@ -141,6 +166,7 @@ export async function listAllowedUsers(): Promise<AllowedUser[]> {
 export async function addAllowedUser(
   email: string,
   isAdmin: boolean,
+  isMaintainer: boolean,
   addedBy: string
 ): Promise<AllowedUser> {
   const clean = email.trim().toLowerCase();
@@ -151,12 +177,12 @@ export async function addAllowedUser(
   try {
     await ensureSchema(conn);
     await conn.query(
-      `INSERT INTO allowed_users (email, is_admin, added_by)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE is_admin = VALUES(is_admin)`,
-      [clean, isAdmin ? 1 : 0, addedBy]
+      `INSERT INTO allowed_users (email, is_admin, is_maintainer, added_by)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE is_admin = VALUES(is_admin), is_maintainer = VALUES(is_maintainer)`,
+      [clean, isAdmin ? 1 : 0, isMaintainer ? 1 : 0, addedBy]
     );
-    return { email: clean, isAdmin, addedBy, createdAt: new Date().toISOString() };
+    return { email: clean, isAdmin, isMaintainer, addedBy, createdAt: new Date().toISOString() };
   } finally {
     await conn.end();
   }
@@ -183,6 +209,7 @@ export async function loginWithGoogle(
     name: g.name,
     picture: g.picture,
     isAdmin: allowed.isAdmin,
+    isMaintainer: allowed.isMaintainer,
   };
   return { token: issueSession(user), user };
 }

@@ -9,6 +9,8 @@ interface GalleryViewProps {
   cards: CardItem[];
   onNavigate: (view: ViewName) => void;
   onDelete: (id: string) => Promise<void>;
+  // Only maintainers can delete catalog items.
+  canDelete?: boolean;
 }
 
 type DateFilter = "all" | "today" | "7d" | "30d";
@@ -21,7 +23,7 @@ const DATE_FILTERS: { id: DateFilter; label: string }[] = [
   { id: "30d", label: "Last 30 days" },
 ];
 
-export default function GalleryView({ cards, onNavigate, onDelete }: GalleryViewProps) {
+export default function GalleryView({ cards, onNavigate, onDelete, canDelete = false }: GalleryViewProps) {
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
   const [activeCard, setActiveCard] = useState<CardItem | null>(null);
@@ -282,13 +284,15 @@ export default function GalleryView({ cards, onNavigate, onDelete }: GalleryView
                   <Download size={18} />
                 )}
               </button>
-              <button
-                onClick={() => setPendingDelete(card)}
-                className="w-14 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer active:scale-95"
-                title="Delete"
-              >
-                <Trash2 size={18} />
-              </button>
+              {canDelete && (
+                <button
+                  onClick={() => setPendingDelete(card)}
+                  className="w-14 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer active:scale-95"
+                  title="Delete"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
             </div>
           </main>
         </motion.div>

@@ -13,8 +13,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json(await listAllowedUsers());
     }
     if (req.method === "POST") {
-      const { email, isAdmin } = req.body || {};
-      const user = await addAllowedUser(email, !!isAdmin, admin.email);
+      const { email, isAdmin, isMaintainer } = req.body || {};
+      const user = await addAllowedUser(email, !!isAdmin, !!isMaintainer, admin.email);
       return res.status(201).json(user);
     }
     if (req.method === "DELETE") {

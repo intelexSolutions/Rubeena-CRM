@@ -7,6 +7,7 @@ import {
   loginWithGoogle,
   requireUser,
   requireAdmin,
+  requireMaintainer,
   listAllowedUsers,
   addAllowedUser,
   removeAllowedUser,
@@ -65,7 +66,7 @@ async function startServer() {
   // API Route: Delete a card (auth required)
   app.delete("/api/cards", async (req, res) => {
     try {
-      requireUser(req.headers as any);
+      requireMaintainer(req.headers as any);
       const id = String(req.query.id || "");
       if (!id) return res.status(400).json({ error: "Missing id" });
       const ok = await deleteCard(id);
@@ -105,8 +106,8 @@ async function startServer() {
   app.post("/api/admin/users", async (req, res) => {
     try {
       const admin = requireAdmin(req.headers as any);
-      const { email, isAdmin } = req.body || {};
-      res.status(201).json(await addAllowedUser(email, !!isAdmin, admin.email));
+      const { email, isAdmin, isMaintainer } = req.body || {};
+      res.status(201).json(await addAllowedUser(email, !!isAdmin, !!isMaintainer, admin.email));
     } catch (err: any) {
       fail(res, err, "/api/admin/users POST");
     }

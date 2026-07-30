@@ -71,6 +71,13 @@ export async function ensureSchema(conn: Connection): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  // Migration: the maintainer role (only role permitted to delete catalog items).
+  try {
+    await conn.query(`ALTER TABLE allowed_users ADD COLUMN is_maintainer TINYINT(1) NOT NULL DEFAULT 0`);
+  } catch (err: any) {
+    if (err?.code !== "ER_DUP_FIELDNAME") throw err;
+  }
+
   // Seed the bootstrap admin (from ADMIN_EMAIL). Never downgrades an existing row.
   const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
   if (adminEmail) {
