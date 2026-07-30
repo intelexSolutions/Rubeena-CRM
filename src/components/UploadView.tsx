@@ -113,7 +113,13 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
       }
 
       const savedCard: CardItem = await response.json();
-      onAddCard(savedCard);
+      // Render the new card from the image we already hold locally instead of
+      // the server's /api/image URL. Right after upload that endpoint is a cold
+      // serverless function fetching the BLOB from MySQL, so it can take a
+      // couple of minutes to serve the first time — during which the <img>
+      // would show broken. The local data URL displays instantly; a later full
+      // reload picks the card back up from the server with its /api/image URL.
+      onAddCard({ ...savedCard, imageUrl: imageSrc });
 
       setImageSrc(null);
       setCompressionInfo(null);
