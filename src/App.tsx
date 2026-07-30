@@ -134,7 +134,7 @@ export default function App() {
       case "upload":
         return <UploadView onAddCard={handleAddCard} onNavigate={handleNavigate} />;
       case "gallery":
-        return <GalleryView cards={cards} onNavigate={handleNavigate} onDelete={handleDeleteCard} canDelete={!!user.isMaintainer} />;
+        return <GalleryView cards={cards} onNavigate={handleNavigate} onDelete={handleDeleteCard} canDelete={!!user.isMaintainer || !!user.isAdmin} />;
       case "admin":
         return user.isAdmin ? (
           <AdminView currentEmail={user.email || ""} onNavigate={handleNavigate} />

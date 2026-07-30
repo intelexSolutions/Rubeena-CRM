@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { listCards, createCard, deleteCard } from "./_lib/handlers.js";
-import { requireUser, requireMaintainer, HttpError } from "./_lib/auth.js";
+import { requireUser, requireDeletePermission, HttpError } from "./_lib/auth.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -13,7 +13,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(201).json(card);
     }
     if (req.method === "DELETE") {
-      requireMaintainer(req.headers); // only a maintainer may delete items
+      requireDeletePermission(req.headers); // admins or maintainers may delete items
       const id = Array.isArray(req.query.id) ? req.query.id[0] : req.query.id;
       if (!id) return res.status(400).json({ error: "Missing id" });
       const ok = await deleteCard(id);

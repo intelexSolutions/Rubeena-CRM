@@ -111,11 +111,11 @@ export function requireAdmin(headers: Headers): SessionUser {
   return user;
 }
 
-// Only maintainers may delete catalog items.
-export function requireMaintainer(headers: Headers): SessionUser {
+// Admins and maintainers may delete catalog items.
+export function requireDeletePermission(headers: Headers): SessionUser {
   const user = requireUser(headers);
-  if (!user.isMaintainer) {
-    throw new HttpError(403, "Only a maintainer can delete items.");
+  if (!user.isMaintainer && !user.isAdmin) {
+    throw new HttpError(403, "Only an admin or maintainer can delete items.");
   }
   return user;
 }
@@ -176,6 +176,23 @@ export async function addAllowedUser(
   const conn = await getConnection();
   try {
     await ensureSchema(conn);
+
+    // Guard: never let a role edit demote the last remaining admin.
+    if (!isAdmin) {
+      const [existing] = await conn.query(
+        "SELECT is_admin FROM allowed_users WHERE email = ? LIMIT 1",
+        [clean]
+      );
+      if ((existing as any[])[0]?.is_admin) {
+        const [cnt] = await conn.query(
+          "SELECT COUNT(*) AS n FROM allowed_users WHERE is_admin = 1"
+        );
+        if ((cnt as any[])[0].n <= 1) {
+          throw new HttpError(400, "Cannot remove the last admin.");
+        }
+      }
+    }
+
     await conn.query(
       `INSERT INTO allowed_users (email, is_admin, is_maintainer, added_by)
        VALUES (?, ?, ?, ?)

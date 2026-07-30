@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, ShieldCheck, UserPlus, Trash2, Crown, Wrench, Loader2 } from "lucide-react";
+import { ArrowLeft, ShieldCheck, UserPlus, Trash2, Crown, Wrench, Pencil, Check, Loader2 } from "lucide-react";
 import { AllowedUser, ViewName } from "../types";
 import { authedFetch } from "../lib/session";
 
@@ -19,6 +19,43 @@ export default function AdminView({ currentEmail, onNavigate }: AdminViewProps) 
   const [newIsMaintainer, setNewIsMaintainer] = useState(false);
   const [adding, setAdding] = useState(false);
   const [removingEmail, setRemovingEmail] = useState<string | null>(null);
+
+  // In-place role editing for an existing user.
+  const [editingEmail, setEditingEmail] = useState<string | null>(null);
+  const [editIsAdmin, setEditIsAdmin] = useState(false);
+  const [editIsMaintainer, setEditIsMaintainer] = useState(false);
+  const [savingEmail, setSavingEmail] = useState<string | null>(null);
+
+  const openEditor = (u: AllowedUser) => {
+    if (editingEmail === u.email) {
+      setEditingEmail(null);
+      return;
+    }
+    setError("");
+    setEditingEmail(u.email);
+    setEditIsAdmin(u.isAdmin);
+    setEditIsMaintainer(u.isMaintainer);
+  };
+
+  const saveRoles = async (email: string) => {
+    setSavingEmail(email);
+    setError("");
+    try {
+      const res = await authedFetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, isAdmin: editIsAdmin, isMaintainer: editIsMaintainer }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not update roles.");
+      setEditingEmail(null);
+      await load();
+    } catch (err: any) {
+      setError(err.message || "Could not update roles.");
+    } finally {
+      setSavingEmail(null);
+    }
+  };
 
   const load = async () => {
     setError("");
@@ -170,39 +207,100 @@ export default function AdminView({ currentEmail, onNavigate }: AdminViewProps) 
                     layout
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex items-center gap-3 bg-white rounded-xl border border-outline-variant/60 p-3"
+                    className="bg-white rounded-xl border border-outline-variant/60 overflow-hidden"
                   >
-                    <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center flex-shrink-0 font-bold text-sm uppercase">
-                      {u.email[0]}
-                    </div>
-                    <div className="min-w-0 flex-grow">
-                      <p className="text-sm font-bold text-on-surface truncate flex items-center gap-1.5">
-                        {u.email}
-                        {isSelf && <span className="text-[10px] text-outline font-semibold">(you)</span>}
-                      </p>
-                      <p className="text-[10px] text-outline">
-                        {u.isAdmin ? "Administrator" : u.isMaintainer ? "Maintainer" : "Member"}
-                        {u.addedBy ? ` · added by ${u.addedBy}` : ""}
-                      </p>
-                    </div>
-                    {u.isMaintainer && (
-                      <Wrench size={14} className="text-emerald-600 flex-shrink-0" />
-                    )}
-                    {u.isAdmin && (
-                      <Crown size={15} className="text-amber-500 flex-shrink-0" />
-                    )}
-                    <button
-                      onClick={() => removeUser(u.email)}
-                      disabled={isSelf || removingEmail === u.email}
-                      title={isSelf ? "You can't remove yourself" : "Remove access"}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
-                    >
-                      {removingEmail === u.email ? (
-                        <Loader2 size={15} className="animate-spin" />
-                      ) : (
-                        <Trash2 size={15} />
+                    <div className="flex items-center gap-3 p-3">
+                      {/* Tap the person to edit their roles */}
+                      <button
+                        onClick={() => openEditor(u)}
+                        title="Edit roles"
+                        className="flex items-center gap-3 min-w-0 flex-grow text-left cursor-pointer"
+                      >
+                        <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center flex-shrink-0 font-bold text-sm uppercase">
+                          {u.email[0]}
+                        </div>
+                        <div className="min-w-0 flex-grow">
+                          <p className="text-sm font-bold text-on-surface truncate flex items-center gap-1.5">
+                            {u.email}
+                            {isSelf && <span className="text-[10px] text-outline font-semibold">(you)</span>}
+                          </p>
+                          <p className="text-[10px] text-outline">
+                            {u.isAdmin ? "Administrator" : u.isMaintainer ? "Maintainer" : "Member"}
+                            {u.addedBy ? ` · added by ${u.addedBy}` : ""}
+                          </p>
+                        </div>
+                      </button>
+                      {u.isMaintainer && (
+                        <Wrench size={14} className="text-emerald-600 flex-shrink-0" />
                       )}
-                    </button>
+                      {u.isAdmin && (
+                        <Crown size={15} className="text-amber-500 flex-shrink-0" />
+                      )}
+                      <button
+                        onClick={() => openEditor(u)}
+                        title="Edit roles"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer flex-shrink-0"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        onClick={() => removeUser(u.email)}
+                        disabled={isSelf || removingEmail === u.email}
+                        title={isSelf ? "You can't remove yourself" : "Remove access"}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
+                      >
+                        {removingEmail === u.email ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={15} />
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Inline role editor */}
+                    {editingEmail === u.email && (
+                      <div className="border-t border-outline-variant/40 bg-surface-container-lowest px-3 py-3 space-y-2.5">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-on-surface-variant cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={editIsAdmin}
+                            onChange={(e) => setEditIsAdmin(e.target.checked)}
+                            className="w-4 h-4 accent-primary cursor-pointer"
+                          />
+                          Admin — can manage access
+                        </label>
+                        <label className="flex items-center gap-2 text-xs font-semibold text-on-surface-variant cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={editIsMaintainer}
+                            onChange={(e) => setEditIsMaintainer(e.target.checked)}
+                            className="w-4 h-4 accent-primary cursor-pointer"
+                          />
+                          Maintainer — can delete catalog items
+                        </label>
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            onClick={() => setEditingEmail(null)}
+                            disabled={savingEmail === u.email}
+                            className="flex-1 py-2 rounded-lg bg-surface-container text-on-surface font-bold text-xs uppercase tracking-wider hover:bg-surface-container-high cursor-pointer disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={() => saveRoles(u.email)}
+                            disabled={savingEmail === u.email}
+                            className="flex-1 py-2 rounded-lg bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-60"
+                          >
+                            {savingEmail === u.email ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Check size={14} />
+                            )}
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </motion.div>
                 );
               })}
