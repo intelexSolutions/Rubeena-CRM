@@ -1,5 +1,5 @@
 # Rubeena — Footwear Catalog CRM
-
+# Intelex Solutions
 A mobile-first PWA for cataloging footwear articles: upload images (compressed in-browser, WhatsApp-style), auto-caption with Gemini AI, search by article number, browse a full gallery, and manage access via Google Sign-In with an admin-controlled email whitelist.
 
 - **Frontend:** React 19 + Vite + Tailwind, installable PWA
