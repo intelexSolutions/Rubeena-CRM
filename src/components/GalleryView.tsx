@@ -199,6 +199,28 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   };
 
   // ─── MULTI-SELECT HANDLERS ───
+  const longPressRef = useRef<{ timer: NodeJS.Timeout | null, triggered: boolean }>({ timer: null, triggered: false });
+
+  const startLongPress = (cardId: string) => {
+    if (isSelectionMode) return;
+    longPressRef.current.triggered = false;
+    longPressRef.current.timer = setTimeout(() => {
+      longPressRef.current.triggered = true;
+      setIsSelectionMode(true);
+      setSelectedIds(new Set([cardId]));
+      if (typeof window !== "undefined" && window.navigator && window.navigator.vibrate) {
+        window.navigator.vibrate(50);
+      }
+    }, 500);
+  };
+
+  const endLongPress = () => {
+    if (longPressRef.current.timer) {
+      clearTimeout(longPressRef.current.timer);
+      longPressRef.current.timer = null;
+    }
+  };
+
   const toggleSelection = (cardId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -575,7 +597,18 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                 layout
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                onClick={() => {
+                onPointerDown={() => startLongPress(card.id)}
+                onPointerUp={endLongPress}
+                onPointerLeave={endLongPress}
+                onContextMenu={(e) => {
+                  if (longPressRef.current.triggered) e.preventDefault();
+                }}
+                onClick={(e) => {
+                  if (longPressRef.current.triggered) {
+                    e.preventDefault();
+                    longPressRef.current.triggered = false;
+                    return;
+                  }
                   if (isSelectionMode) toggleSelection(card.id);
                   else setActiveCard(card);
                 }}
@@ -668,7 +701,7 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
             initial={{ y: 100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 100, opacity: 0 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-900 text-white rounded-[2rem] p-3 shadow-2xl z-50 flex items-center justify-between border border-slate-700/50"
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-900 text-white rounded-[2rem] p-3 shadow-2xl z-[60] flex items-center justify-between border border-slate-700/50"
           >
             <span className="text-sm font-bold pl-3">{selectedIds.size} Selected</span>
             <div className="flex gap-1.5">
