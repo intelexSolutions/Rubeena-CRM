@@ -226,6 +226,11 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
       const next = new Set(prev);
       if (next.has(cardId)) next.delete(cardId);
       else next.add(cardId);
+      
+      if (next.size === 0) {
+        // Auto-exit selection mode when all items are deselected
+        setTimeout(() => setIsSelectionMode(false), 0);
+      }
       return next;
     });
   };
@@ -597,11 +602,12 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                 layout
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
+                style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
                 onPointerDown={() => startLongPress(card.id)}
                 onPointerUp={endLongPress}
                 onPointerLeave={endLongPress}
                 onContextMenu={(e) => {
-                  if (longPressRef.current.triggered) e.preventDefault();
+                  e.preventDefault(); // Always prevent right-click/long-press native menu
                 }}
                 onClick={(e) => {
                   if (longPressRef.current.triggered) {
@@ -612,7 +618,7 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                   if (isSelectionMode) toggleSelection(card.id);
                   else setActiveCard(card);
                 }}
-                className={`group relative bg-white rounded-2xl overflow-hidden border ${selectedIds.has(card.id) ? 'border-primary ring-2 ring-primary/50' : 'border-outline-variant/60'} shadow-xs text-left cursor-pointer active:scale-95 transition-all`}
+                className={`group relative bg-white rounded-2xl overflow-hidden border ${selectedIds.has(card.id) ? 'border-primary ring-2 ring-primary/50' : 'border-outline-variant/60'} shadow-xs text-left cursor-pointer active:scale-95 transition-all select-none`}
               >
                 {isSelectionMode && (
                   <div className="absolute top-2 right-2 z-10">
