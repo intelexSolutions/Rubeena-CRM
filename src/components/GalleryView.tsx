@@ -1,9 +1,46 @@
 import { useMemo, useRef, useState, type TouchEvent } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, Trash2, Calendar, ImageOff, AlertTriangle, Share2, Download, ChevronLeft, ChevronRight, Tag } from "lucide-react";
+import { ArrowLeft, Trash2, Calendar, ImageOff, AlertTriangle, Share2, Download, ChevronLeft, ChevronRight, Tag, Check } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 import { useBackButton } from "../lib/useBackButton";
 import ImageViewer from "./ImageViewer";
+
+async function stampImageWithLabel(imageBlob: Blob, textToStamp: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(imageBlob);
+    
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const labelHeight = Math.floor(img.height * 0.1); 
+      canvas.width = img.width;
+      canvas.height = img.height + labelHeight;
+      const ctx = canvas.getContext("2d");
+      
+      if (!ctx) return reject("Canvas not supported");
+
+      ctx.drawImage(img, 0, 0);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, img.height, canvas.width, labelHeight);
+
+      const fontSize = Math.floor(labelHeight * 0.6);
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.fillStyle = "#000000"; 
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(textToStamp, canvas.width / 2, img.height + (labelHeight / 2));
+
+      canvas.toBlob((stampedBlob) => {
+        URL.revokeObjectURL(url);
+        if (stampedBlob) resolve(stampedBlob);
+        else reject("Failed to create blob");
+      }, "image/jpeg", 0.95);
+    };
+    
+    img.onerror = () => reject("Image failed to load");
+    img.src = url;
+  });
+}
 
 interface GalleryViewProps {
   cards: CardItem[];
@@ -33,6 +70,12 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
 
+  // Multi-select state
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isMultiProcessing, setIsMultiProcessing] = useState(false);
+  const [pendingMultiDelete, setPendingMultiDelete] = useState(false);
+
   // Track the horizontal swipe on the detail image to move between items.
   const touchStartX = useRef<number | null>(null);
   const touchMoved = useRef(false);
@@ -40,6 +83,10 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   // Hardware/browser Back closes the open dialog/page first, then the detail page.
   useBackButton(!!activeCard, () => setActiveCard(null));
   useBackButton(!!pendingDelete, () => setPendingDelete(null));
+  useBackButton(isSelectionMode, () => {
+    setIsSelectionMode(false);
+    setSelectedIds(new Set());
+  });
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -148,6 +195,104 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
       window.open(card.imageUrl, "_blank", "noopener,noreferrer");
     } finally {
       setTimeout(() => setDownloadingId(null), 800);
+    }
+  };
+
+  // ─── MULTI-SELECT HANDLERS ───
+  const toggleSelection = (cardId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardId)) next.delete(cardId);
+      else next.add(cardId);
+      return next;
+    });
+  };
+
+  const handleSelectAll = () => {
+    if (selectedIds.size === filtered.length) setSelectedIds(new Set());
+    else setSelectedIds(new Set(filtered.map((c) => c.id)));
+  };
+
+  const exitSelectionMode = () => {
+    setIsSelectionMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleMultiShare = async () => {
+    if (selectedIds.size === 0) return;
+    setIsMultiProcessing(true);
+    try {
+      const files: File[] = [];
+      const articleNames: string[] = [];
+
+      for (const id of selectedIds) {
+        const card = cards.find(c => c.id === id);
+        if (!card) continue;
+        const res = await fetch(card.imageUrl);
+        const blob = await res.blob();
+        
+        const textToStamp = card.articleNumber ? `Article ${card.articleNumber}` : card.title;
+        const stampedBlob = await stampImageWithLabel(blob, textToStamp);
+        
+        const file = new File([stampedBlob], `article-${card.articleNumber || "image"}.jpg`, {
+          type: "image/jpeg",
+        });
+        files.push(file);
+        
+        if (card.articleNumber) {
+           articleNames.push(`• Article ${card.articleNumber}`);
+        }
+      }
+
+      const captionText = `Above are the article number .....\n${articleNames.join("\n")}`;
+
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files })) {
+        try {
+          await navigator.share({ files, text: captionText });
+        } catch (err: any) {
+          if (err?.name !== "AbortError") console.error(err);
+        }
+      } else {
+         for (const file of files) {
+            downloadBlob(file, file.name);
+            await new Promise(r => setTimeout(r, 200));
+         }
+      }
+    } finally {
+      setIsMultiProcessing(false);
+      exitSelectionMode();
+    }
+  };
+
+  const handleMultiDownload = async () => {
+    if (selectedIds.size === 0) return;
+    setIsMultiProcessing(true);
+    try {
+      for (const id of selectedIds) {
+        const card = cards.find(c => c.id === id);
+        if (!card) continue;
+        const res = await fetch(card.imageUrl);
+        const blob = await res.blob();
+        downloadBlob(blob, `article-${card.articleNumber || "image"}.jpg`);
+        await new Promise(r => setTimeout(r, 200));
+      }
+    } finally {
+      setIsMultiProcessing(false);
+      exitSelectionMode();
+    }
+  };
+
+  const confirmMultiDelete = async () => {
+    if (selectedIds.size === 0) return;
+    setIsMultiProcessing(true);
+    try {
+      for (const id of selectedIds) {
+        await onDelete(id);
+      }
+    } finally {
+      setIsMultiProcessing(false);
+      setPendingMultiDelete(false);
+      exitSelectionMode();
     }
   };
 
@@ -361,10 +506,18 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
           >
             <ArrowLeft size={20} />
           </button>
-          <div className="flex flex-col">
+          <div className="flex flex-col flex-grow">
             <span className="text-[10px] font-bold tracking-[0.2em] text-on-surface-variant uppercase">Full Catalog</span>
             <h1 className="text-lg font-black tracking-tight text-on-surface">View All ({filtered.length})</h1>
           </div>
+          {!isSelectionMode ? (
+            <button onClick={() => setIsSelectionMode(true)} className="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all">Select</button>
+          ) : (
+            <div className="flex gap-2">
+               <button onClick={handleSelectAll} className="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all">All</button>
+               <button onClick={exitSelectionMode} className="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all">Cancel</button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -422,9 +575,19 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                 layout
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                onClick={() => setActiveCard(card)}
-                className="group relative bg-white rounded-2xl overflow-hidden border border-outline-variant/60 shadow-xs text-left cursor-pointer active:scale-95 transition-transform"
+                onClick={() => {
+                  if (isSelectionMode) toggleSelection(card.id);
+                  else setActiveCard(card);
+                }}
+                className={`group relative bg-white rounded-2xl overflow-hidden border ${selectedIds.has(card.id) ? 'border-primary ring-2 ring-primary/50' : 'border-outline-variant/60'} shadow-xs text-left cursor-pointer active:scale-95 transition-all`}
               >
+                {isSelectionMode && (
+                  <div className="absolute top-2 right-2 z-10">
+                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shadow-sm ${selectedIds.has(card.id) ? 'bg-primary border-primary' : 'bg-black/30 border-white/90 backdrop-blur-sm'}`}>
+                      {selectedIds.has(card.id) && <Check size={14} className="text-white" strokeWidth={3} />}
+                    </div>
+                  </div>
+                )}
                 <div className="aspect-square w-full overflow-hidden bg-surface-container">
                   <img
                     src={card.imageUrl}
@@ -487,6 +650,94 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                   className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs uppercase tracking-wider hover:bg-rose-700 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   {deletingId ? (
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <><Trash2 size={14} /> Delete</>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Multi-Select Floating Action Bar */}
+      <AnimatePresence>
+        {isSelectionMode && (
+          <motion.div
+            initial={{ y: 100, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 100, opacity: 0 }}
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-900 text-white rounded-[2rem] p-3 shadow-2xl z-50 flex items-center justify-between border border-slate-700/50"
+          >
+            <span className="text-sm font-bold pl-3">{selectedIds.size} Selected</span>
+            <div className="flex gap-1.5">
+              <button 
+                onClick={handleMultiDownload} 
+                disabled={selectedIds.size === 0 || isMultiProcessing} 
+                className="w-11 h-11 flex items-center justify-center rounded-2xl hover:bg-white/15 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              >
+                {isMultiProcessing ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <Download size={18} />}
+              </button>
+              <button 
+                onClick={handleMultiShare} 
+                disabled={selectedIds.size === 0 || isMultiProcessing} 
+                className="w-11 h-11 flex items-center justify-center rounded-2xl hover:bg-white/15 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              >
+                {isMultiProcessing ? <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <Share2 size={18} />}
+              </button>
+              {canDelete && (
+                <button 
+                  onClick={() => setPendingMultiDelete(true)} 
+                  disabled={selectedIds.size === 0 || isMultiProcessing} 
+                  className="w-11 h-11 flex items-center justify-center rounded-2xl hover:bg-rose-500/20 text-rose-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Multi-Delete confirmation */}
+      <AnimatePresence>
+        {pendingMultiDelete && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => (isMultiProcessing ? null : setPendingMultiDelete(false))}
+              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative bg-white rounded-3xl shadow-2xl w-full max-w-xs p-6 z-10 text-center"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                <AlertTriangle size={24} />
+              </div>
+              <h3 className="text-base font-black text-on-surface">Delete {selectedIds.size} items?</h3>
+              <p className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
+                These items will be permanently removed from the store. This cannot be undone.
+              </p>
+              <div className="flex gap-2.5 mt-5">
+                <button
+                  onClick={() => setPendingMultiDelete(false)}
+                  disabled={isMultiProcessing}
+                  className="flex-1 py-2.5 rounded-xl bg-surface-container text-on-surface font-bold text-xs uppercase tracking-wider hover:bg-surface-container-high cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmMultiDelete}
+                  disabled={isMultiProcessing}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs uppercase tracking-wider hover:bg-rose-700 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  {isMultiProcessing ? (
                     <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
                     <><Trash2 size={14} /> Delete</>

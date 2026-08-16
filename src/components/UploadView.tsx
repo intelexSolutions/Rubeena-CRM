@@ -244,10 +244,10 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
                 <label className="block text-[10px] uppercase font-bold text-outline tracking-wider">Article Number</label>
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="text"
                   value={articleNumber}
                   onChange={(e) => setArticleNumber(e.target.value)}
-                  placeholder="e.g. 011"
+                  placeholder="e.g. 011 or A102"
                   autoFocus
                   className="w-full px-3 py-2.5 bg-surface-container-low border border-outline-variant/50 rounded-xl text-sm font-bold focus:outline-none focus:ring-1 focus:ring-primary text-on-surface tracking-widest"
                 />

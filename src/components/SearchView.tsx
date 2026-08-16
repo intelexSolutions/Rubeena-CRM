@@ -324,8 +324,7 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
                   ref={inputRef}
                   autoFocus
                   type="text"
-                  pattern="[0-9]*"
-                  inputMode="numeric"
+                  inputMode="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
