@@ -1,6 +1,6 @@
 import React, { useState, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowLeft, FolderOpen, Camera, Check, Trash2 } from "lucide-react";
+import { ArrowLeft, FolderOpen, Camera, Check, Trash2, X, Plus } from "lucide-react";
 import { CardItem, ViewName } from "../types";
 import CameraCapture from "./CameraCapture";
 import { compressImage, formatBytes } from "../lib/compress";
@@ -12,9 +12,19 @@ interface UploadViewProps {
   onNavigate: (view: ViewName) => void;
 }
 
+interface VariantDraft {
+  id: string;
+  dataUrl: string;
+  mimeType: string;
+  base64Data: string;
+  originalBytes: number;
+  compressedBytes: number;
+}
+
 export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [showCamera, setShowCamera] = useState(false);
+  const [cameraTarget, setCameraTarget] = useState<"main" | "variant">("main");
   const [isDragOver, setIsDragOver] = useState(false);
 
   // Form Fields
@@ -22,12 +32,16 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
   const [articleNumber, setArticleNumber] = useState("");
   const [price, setPrice] = useState("");
 
+  // Variants state (optional multiple images)
+  const [variants, setVariants] = useState<VariantDraft[]>([]);
+
   // Compression feedback + upload state
   const [compressionInfo, setCompressionInfo] = useState<{ original: number; compressed: number } | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const variantFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Hardware/browser Back closes the camera instead of exiting the app.
   useBackButton(showCamera, () => setShowCamera(false));
@@ -36,14 +50,52 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
     setDescription("");
     setArticleNumber("");
     setPrice("");
+    setVariants([]);
     setPublishError(null);
   };
 
-  const handleFileSelect = () => fileInputRef.current?.click();
+  const handleFileSelect = () => {
+    setCameraTarget("main");
+    fileInputRef.current?.click();
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) processFile(file);
+    if (e.target) e.target.value = "";
+  };
+
+  const handleVariantFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file && file.type.startsWith("image/")) {
+        try {
+          const result = await compressImage(file, { maxDim: 1600, quality: 0.8 });
+          const mimeType = result.dataUrl.substring(result.dataUrl.indexOf(":") + 1, result.dataUrl.indexOf(";"));
+          const base64Data = result.dataUrl.substring(result.dataUrl.indexOf(",") + 1);
+          setVariants((prev) => [
+            ...prev,
+            {
+              id: `v-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+              dataUrl: result.dataUrl,
+              mimeType,
+              base64Data,
+              originalBytes: file.size,
+              compressedBytes: result.bytes,
+            },
+          ]);
+        } catch (err) {
+          console.error("Variant compression failed:", err);
+        }
+      }
+    }
+    if (e.target) e.target.value = "";
+  };
+
+  const removeVariant = (id: string) => {
+    setVariants((prev) => prev.filter((v) => v.id !== id));
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -79,10 +131,31 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
     ingestImage(file, file.size);
   };
 
-  const handleCameraCapture = (base64Data: string) => {
+  const handleCameraCapture = async (base64Data: string) => {
     setShowCamera(false);
     const approxBytes = Math.floor(((base64Data.split(",")[1] || "").length * 3) / 4);
-    ingestImage(base64Data, approxBytes);
+    if (cameraTarget === "variant") {
+      try {
+        const result = await compressImage(base64Data, { maxDim: 1600, quality: 0.8 });
+        const mimeType = result.dataUrl.substring(result.dataUrl.indexOf(":") + 1, result.dataUrl.indexOf(";"));
+        const b64 = result.dataUrl.substring(result.dataUrl.indexOf(",") + 1);
+        setVariants((prev) => [
+          ...prev,
+          {
+            id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            dataUrl: result.dataUrl,
+            mimeType,
+            base64Data: b64,
+            originalBytes: approxBytes,
+            compressedBytes: result.bytes,
+          },
+        ]);
+      } catch (err) {
+        console.error("Variant camera capture failed:", err);
+      }
+    } else {
+      ingestImage(base64Data, approxBytes);
+    }
   };
 
   const handlePublish = async () => {
@@ -95,6 +168,11 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
       const mimeType = imageSrc.substring(imageSrc.indexOf(":") + 1, imageSrc.indexOf(";"));
       const base64Data = imageSrc.substring(imageSrc.indexOf(",") + 1);
 
+      const payloadVariants = variants.map((v) => ({
+        mimeType: v.mimeType,
+        base64Data: v.base64Data,
+      }));
+
       const response = await authedFetch("/api/cards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -104,6 +182,7 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
           price: price.trim(),
           mimeType,
           base64Data,
+          variants: payloadVariants,
         }),
       });
 
@@ -113,13 +192,12 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
       }
 
       const savedCard: CardItem = await response.json();
-      // Render the new card from the image we already hold locally instead of
-      // the server's /api/image URL. Right after upload that endpoint is a cold
-      // serverless function fetching the BLOB from MySQL, so it can take a
-      // couple of minutes to serve the first time — during which the <img>
-      // would show broken. The local data URL displays instantly; a later full
-      // reload picks the card back up from the server with its /api/image URL.
-      onAddCard({ ...savedCard, imageUrl: imageSrc });
+      const localVariants = (savedCard.variants || []).map((v, idx) => ({
+        ...v,
+        imageUrl: variants[idx]?.dataUrl || v.imageUrl,
+      }));
+
+      onAddCard({ ...savedCard, imageUrl: imageSrc, variants: localVariants });
 
       setImageSrc(null);
       setCompressionInfo(null);
@@ -233,6 +311,78 @@ export default function UploadView({ onAddCard, onNavigate }: UploadViewProps) {
                 <span className="opacity-60">optimized for upload</span>
               </div>
             )}
+
+            {/* Hidden file input for variants */}
+            <input
+              type="file"
+              ref={variantFileInputRef}
+              onChange={handleVariantFileChange}
+              accept="image/*"
+              multiple
+              className="hidden"
+            />
+
+            {/* Variants Section */}
+            <div className="bg-surface-container-lowest border border-outline-variant/30 p-4 rounded-2xl shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-outline tracking-wider block">
+                    Product Variants {variants.length > 0 ? `(${variants.length})` : "(Optional)"}
+                  </span>
+                  <span className="text-xs text-on-surface-variant font-medium">
+                    Add extra colors, angles, or styles
+                  </span>
+                </div>
+              </div>
+
+              {/* Variant Thumbnails Grid */}
+              {variants.length > 0 && (
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  {variants.map((v, idx) => (
+                    <div
+                      key={v.id}
+                      className="relative aspect-square rounded-xl overflow-hidden border border-outline-variant/30 group bg-black"
+                    >
+                      <img src={v.dataUrl} alt={`Variant ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removeVariant(v.id)}
+                        className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-rose-600 transition-colors shadow-sm cursor-pointer"
+                        title="Remove variant"
+                      >
+                        <X size={12} />
+                      </button>
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold">
+                        V{idx + 1}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Action buttons to add variant */}
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => variantFileInputRef.current?.click()}
+                  className="flex-1 py-2 px-3 bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold text-on-surface transition-all active:scale-98 cursor-pointer"
+                >
+                  <FolderOpen size={14} className="text-amber-500" />
+                  <span>+ Add Variant</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCameraTarget("variant");
+                    setShowCamera(true);
+                  }}
+                  className="flex-1 py-2 px-3 bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold text-on-surface transition-all active:scale-98 cursor-pointer"
+                >
+                  <Camera size={14} className="text-emerald-600" />
+                  <span>+ Camera</span>
+                </button>
+              </div>
+            </div>
 
             {/* Details form */}
             <motion.div

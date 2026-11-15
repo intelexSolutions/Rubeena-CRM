@@ -1,3 +1,10 @@
+export interface CardVariant {
+  id: string;
+  cardId: string;
+  imageUrl: string;
+  variantIndex?: number;
+}
+
 export interface CardItem {
   id: string;
   title: string;
@@ -8,6 +15,7 @@ export interface CardItem {
   isUserUploaded?: boolean;
   articleNumber?: string;
   price?: string;
+  variants?: CardVariant[];
 }
 
 export interface User {

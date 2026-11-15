@@ -71,6 +71,19 @@ export async function ensureSchema(conn: Connection): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  // Product variants table: stores 1 or more variant images for a card
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS card_variants (
+      id            VARCHAR(64)  NOT NULL PRIMARY KEY,
+      card_id       VARCHAR(64)  NOT NULL,
+      variant_index INT          NOT NULL DEFAULT 0,
+      mime_type     VARCHAR(64)  NOT NULL,
+      image_data    LONGBLOB     NOT NULL,
+      created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_card (card_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   // Migration: the maintainer role (only role permitted to delete catalog items).
   try {
     await conn.query(`ALTER TABLE allowed_users ADD COLUMN is_maintainer TINYINT(1) NOT NULL DEFAULT 0`);

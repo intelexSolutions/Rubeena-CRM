@@ -18,6 +18,8 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [activeVariantIndex, setActiveVariantIndex] = useState(0);
+  const [showShareOptions, setShowShareOptions] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -54,6 +56,8 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
     setHasSearched(false);
     setSearchedCard(null);
     setSearchQuery("");
+    setActiveVariantIndex(0);
+    setShowShareOptions(false);
   };
 
   // Hardware/browser Back on the result page returns to the search form.
@@ -98,17 +102,18 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
   };
 
   // Share the actual IMAGE FILE via the native share sheet (WhatsApp, Instagram…).
-  const handleShare = async (e: React.MouseEvent, card: CardItem) => {
+  const handleShare = async (e: React.MouseEvent, card: CardItem, targetUrl?: string, label?: string) => {
     e.stopPropagation();
     if (sharingId) return;
     setSharingId(card.id);
 
     try {
-      const response = await fetch(card.imageUrl);
+      const urlToFetch = targetUrl || card.imageUrl;
+      const response = await fetch(urlToFetch);
       if (!response.ok) throw new Error("Could not load image");
       const blob = await response.blob();
       const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
-      const file = new File([blob], `article-${card.articleNumber || "image"}.${ext}`, {
+      const file = new File([blob], `article-${card.articleNumber || "image"}${label ? `-${label}` : ""}.${ext}`, {
         type: blob.type || "image/jpeg",
       });
 
@@ -127,22 +132,71 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
           return;
         } catch (err: any) {
           if (err?.name === "AbortError") return; // user closed the sheet — fine
-          // Native share failed for another reason — fall back to download.
         }
       }
-      // Desktop / unsupported / failed share: download the image to share manually.
       downloadBlob(blob, file.name);
     } catch (err) {
       console.error("Share failed:", err);
-      window.open(card.imageUrl, "_blank", "noopener,noreferrer");
+      window.open(targetUrl || card.imageUrl, "_blank", "noopener,noreferrer");
     } finally {
       setSharingId(null);
+      setShowShareOptions(false);
+    }
+  };
+
+  const handleShareAll = async (e: React.MouseEvent, card: CardItem, allImages: { imageUrl: string; label: string }[]) => {
+    e.stopPropagation();
+    if (sharingId) return;
+    setSharingId(card.id);
+
+    try {
+      const files: File[] = [];
+      for (let i = 0; i < allImages.length; i++) {
+        const item = allImages[i];
+        const res = await fetch(item.imageUrl);
+        const blob = await res.blob();
+        const file = new File([blob], `article-${card.articleNumber || "image"}-${i + 1}.jpg`, {
+          type: "image/jpeg",
+        });
+        files.push(file);
+      }
+
+      const caption = `Article ${card.articleNumber || ""}`.trim() +
+        (card.price ? ` — ₹${card.price}` : "");
+
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files })) {
+        try {
+          await navigator.share({ files, title: caption, text: caption });
+          return;
+        } catch (err: any) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+      for (const f of files) {
+        downloadBlob(f, f.name);
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    } catch (err) {
+      console.error("Share all failed:", err);
+    } finally {
+      setSharingId(null);
+      setShowShareOptions(false);
     }
   };
 
   // ─── RESULT PAGE ─── shown full-screen after a successful lookup.
   if (hasSearched && searchedCard) {
     const card = searchedCard;
+    const allImages = [
+      { id: card.id, imageUrl: card.imageUrl, label: "Main" },
+      ...(card.variants || []).map((v, i) => ({
+        id: v.id,
+        imageUrl: v.imageUrl,
+        label: `Var ${i + 1}`,
+      })),
+    ];
+    const currentImage = allImages[activeVariantIndex] || allImages[0];
+
     return (
       <motion.div
         key="result-page"
@@ -172,23 +226,55 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
 
         <main className="flex-grow flex flex-col p-4 gap-4">
           {/* Large image — tap to open the full-screen viewer */}
-          <button
-            onClick={() => setViewerOpen(true)}
-            className="w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40 cursor-zoom-in active:scale-[0.99] transition-transform"
-          >
-            <img
-              src={card.imageUrl}
-              alt={card.title}
-              className="w-full max-h-[55vh] object-contain"
-              referrerPolicy="no-referrer"
-            />
-          </button>
+          <div className="space-y-2">
+            <button
+              onClick={() => setViewerOpen(true)}
+              className="w-full bg-black rounded-3xl overflow-hidden flex items-center justify-center shadow-sm border border-outline-variant/40 cursor-zoom-in active:scale-[0.99] transition-transform relative"
+            >
+              <img
+                src={currentImage.imageUrl}
+                alt={card.title}
+                className="w-full max-h-[55vh] object-contain"
+                referrerPolicy="no-referrer"
+              />
+              {allImages.length > 1 && (
+                <span className="absolute bottom-3 right-3 text-[10px] font-bold bg-black/60 text-white px-2.5 py-1 rounded-full backdrop-blur-sm">
+                  {currentImage.label} ({activeVariantIndex + 1}/{allImages.length})
+                </span>
+              )}
+            </button>
+
+            {/* Thumbnail switcher when variants exist */}
+            {allImages.length > 1 && (
+              <div className="flex items-center gap-2 overflow-x-auto py-1 px-0.5">
+                {allImages.map((img, idx) => (
+                  <button
+                    key={img.id}
+                    onClick={() => setActiveVariantIndex(idx)}
+                    className={`relative flex-shrink-0 w-14 h-14 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                      activeVariantIndex === idx
+                        ? "border-primary scale-102 shadow-sm"
+                        : "border-outline-variant/40 opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    <img src={img.imageUrl} alt={img.label} className="w-full h-full object-cover" />
+                    <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[8px] font-bold text-center py-0.5">
+                      {img.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <AnimatePresence>
             {viewerOpen && (
               <ImageViewer
-                src={card.imageUrl}
-                caption={`Article ${card.articleNumber || ""}`}
+                images={allImages.map((img) => ({
+                  src: img.imageUrl,
+                  caption: `Article ${card.articleNumber || ""} (${img.label})`,
+                }))}
+                initialIndex={activeVariantIndex}
                 onClose={() => setViewerOpen(false)}
               />
             )}
@@ -201,6 +287,11 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
                 <Sparkles size={11} className="text-primary" />
                 Article {card.articleNumber}
               </span>
+              {card.variants && card.variants.length > 0 && (
+                <span className="bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">
+                  {card.variants.length + 1} Images / Variants
+                </span>
+              )}
             </div>
 
             <h2 className="text-2xl font-black tracking-tight text-on-surface">
@@ -238,30 +329,85 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
           </div>
 
           {/* Action buttons — inline so they clear the bottom navbar */}
-          <div className="flex gap-2.5">
-            <button
-              onClick={(e) => handleShare(e, card)}
-              className="flex-1 py-3.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
-            >
-              {sharingId === card.id ? (
-                <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-              ) : (
-                <><Share2 size={15} /> Share</>
-              )}
-            </button>
-            <button
-              onClick={(e) => handleDownload(e, card)}
-              disabled={downloadingId === card.id}
-              className="w-14 rounded-xl flex items-center justify-center bg-surface-container hover:bg-surface-container-high text-on-surface cursor-pointer active:scale-95 disabled:opacity-50"
-              title="Download"
-            >
-              {downloadingId === card.id ? (
-                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <Download size={18} strokeWidth={2.5} />
-              )}
-            </button>
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2.5">
+              <button
+                onClick={(e) => {
+                  if (allImages.length > 1) {
+                    setShowShareOptions(true);
+                  } else {
+                    handleShare(e, card);
+                  }
+                }}
+                className="flex-1 py-3.5 rounded-xl bg-primary text-white font-bold text-xs uppercase tracking-wider hover:bg-primary-container cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-md"
+              >
+                {sharingId === card.id ? (
+                  <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <><Share2 size={15} /> Share</>
+                )}
+              </button>
+              <button
+                onClick={(e) => handleDownload(e, card)}
+                disabled={downloadingId === card.id}
+                className="w-14 rounded-xl flex items-center justify-center bg-surface-container hover:bg-surface-container-high text-on-surface cursor-pointer active:scale-95 disabled:opacity-50"
+                title="Download"
+              >
+                {downloadingId === card.id ? (
+                  <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Download size={18} strokeWidth={2.5} />
+                )}
+              </button>
+            </div>
           </div>
+
+          {/* Share options popup if article has multiple variants */}
+          <AnimatePresence>
+            {showShareOptions && (
+              <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-4">
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setShowShareOptions(false)}
+                  className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+                />
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 30 }}
+                  className="relative bg-white rounded-3xl p-5 w-full max-w-sm z-10 space-y-3"
+                >
+                  <h3 className="text-sm font-black text-on-surface">Share Article {card.articleNumber}</h3>
+                  <p className="text-xs text-on-surface-variant">Choose which image(s) you would like to share:</p>
+                  
+                  <button
+                    onClick={(e) => handleShare(e, card, currentImage.imageUrl, currentImage.label)}
+                    className="w-full py-3 px-4 bg-surface-container hover:bg-surface-container-high rounded-xl text-left flex items-center justify-between font-bold text-xs cursor-pointer text-on-surface transition-all active:scale-98"
+                  >
+                    <span>Share Selected Image ({currentImage.label})</span>
+                    <Share2 size={14} className="text-primary" />
+                  </button>
+
+                  <button
+                    onClick={(e) => handleShareAll(e, card, allImages)}
+                    className="w-full py-3 px-4 bg-primary text-white rounded-xl text-left flex items-center justify-between font-bold text-xs cursor-pointer transition-all active:scale-98 shadow-sm"
+                  >
+                    <span>Share All {allImages.length} Images</span>
+                    <Share2 size={14} />
+                  </button>
+
+                  <button
+                    onClick={() => setShowShareOptions(false)}
+                    className="w-full py-2.5 text-center text-xs font-semibold text-outline hover:text-on-surface cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
         </main>
       </motion.div>
     );

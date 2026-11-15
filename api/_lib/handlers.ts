@@ -3,6 +3,13 @@ import { HttpError } from "./http.js";
 
 export type Category = "Architecture" | "Nature" | "Landscape" | "Other";
 
+export interface CardVariant {
+  id: string;
+  cardId: string;
+  imageUrl: string;
+  variantIndex?: number;
+}
+
 export interface CardMeta {
   id: string;
   title: string;
@@ -13,6 +20,12 @@ export interface CardMeta {
   isUserUploaded: boolean;
   articleNumber?: string;
   price?: string;
+  variants?: CardVariant[];
+}
+
+export interface VariantInput {
+  mimeType: string;
+  base64Data: string;
 }
 
 export interface CreateCardInput {
@@ -23,6 +36,7 @@ export interface CreateCardInput {
   price?: string;
   mimeType: string;
   base64Data: string; // compressed image, base64 (no data: prefix)
+  variants?: VariantInput[];
 }
 
 // Normalize a numeric article code to 3 digits (e.g. "11" -> "011").
@@ -40,6 +54,23 @@ export async function listCards(): Promise<CardMeta[]> {
       `SELECT id, title, category, description, article_number, price, is_user_uploaded, created_at
        FROM cards ORDER BY created_at ASC`
     );
+
+    // Fetch all variants (metadata only)
+    const [variantRows] = await conn.query(
+      `SELECT id, card_id, variant_index FROM card_variants ORDER BY variant_index ASC, created_at ASC`
+    );
+    const variantsByCard = new Map<string, CardVariant[]>();
+    for (const v of variantRows as any[]) {
+      const list = variantsByCard.get(v.card_id) || [];
+      list.push({
+        id: v.id,
+        cardId: v.card_id,
+        imageUrl: `/api/image?id=${encodeURIComponent(v.id)}`,
+        variantIndex: v.variant_index,
+      });
+      variantsByCard.set(v.card_id, list);
+    }
+
     return (rows as any[]).map((r) => ({
       id: r.id,
       title: r.title,
@@ -50,6 +81,7 @@ export async function listCards(): Promise<CardMeta[]> {
       isUserUploaded: !!r.is_user_uploaded,
       articleNumber: r.article_number || undefined,
       price: r.price || undefined,
+      variants: variantsByCard.get(r.id) || [],
     }));
   } finally {
     await conn.end();
@@ -95,6 +127,29 @@ export async function createCard(input: CreateCardInput): Promise<CardMeta> {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [id, title, category, description || "", articleNumber, price || null, mimeType, buffer]
     );
+
+    // Insert variants if provided
+    const createdVariants: CardVariant[] = [];
+    if (input.variants && Array.isArray(input.variants) && input.variants.length > 0) {
+      for (let i = 0; i < input.variants.length; i++) {
+        const v = input.variants[i];
+        if (!v || !v.mimeType || !v.base64Data) continue;
+        const vId = `var-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 9)}`;
+        const vBuf = Buffer.from(v.base64Data, "base64");
+        await conn.query(
+          `INSERT INTO card_variants (id, card_id, variant_index, mime_type, image_data)
+           VALUES (?, ?, ?, ?, ?)`,
+          [vId, id, i, v.mimeType, vBuf]
+        );
+        createdVariants.push({
+          id: vId,
+          cardId: id,
+          imageUrl: `/api/image?id=${encodeURIComponent(vId)}`,
+          variantIndex: i,
+        });
+      }
+    }
+
     return {
       id,
       title,
@@ -105,6 +160,7 @@ export async function createCard(input: CreateCardInput): Promise<CardMeta> {
       isUserUploaded: true,
       articleNumber,
       price: price || undefined,
+      variants: createdVariants,
     };
   } finally {
     await conn.end();
@@ -116,6 +172,7 @@ export async function deleteCard(id: string): Promise<boolean> {
   const conn = await getConnection();
   try {
     await ensureSchema(conn);
+    await conn.query("DELETE FROM card_variants WHERE card_id = ?", [id]);
     const [result] = await conn.query("DELETE FROM cards WHERE id = ?", [id]);
     return (result as any).affectedRows > 0;
   } finally {
@@ -135,8 +192,21 @@ export async function getImage(
       [id]
     );
     const row = (rows as any[])[0];
-    if (!row) return null;
-    return { mimeType: row.mime_type, buffer: row.image_data as Buffer };
+    if (row) {
+      return { mimeType: row.mime_type, buffer: row.image_data as Buffer };
+    }
+
+    // Check variant images if not found in primary cards table
+    const [vRows] = await conn.query(
+      `SELECT mime_type, image_data FROM card_variants WHERE id = ? LIMIT 1`,
+      [id]
+    );
+    const vRow = (vRows as any[])[0];
+    if (vRow) {
+      return { mimeType: vRow.mime_type, buffer: vRow.image_data as Buffer };
+    }
+
+    return null;
   } finally {
     await conn.end();
   }
