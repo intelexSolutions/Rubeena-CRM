@@ -39,3 +39,5 @@ Optional: `GEMINI_API_KEY`.
 
 The first admin (`ADMIN_EMAIL`) is seeded automatically and can grant access to other
 Google accounts from the in-app Admin Panel.
+
+version 1.2
