@@ -41,3 +41,4 @@ The first admin (`ADMIN_EMAIL`) is seeded automatically and can grant access to 
 Google accounts from the in-app Admin Panel.
 
 version 1.2
+Checked by Suhem
