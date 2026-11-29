@@ -75,6 +75,8 @@ const DATE_FILTERS: { id: DateFilter; label: string }[] = [
   { id: "30d", label: "Last 30 days" },
 ];
 
+const MAX_SHARE_IMAGES = 10;
+
 interface SelectedImageItem {
   card: CardItem;
   imageId: string;
@@ -95,18 +97,21 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
 
-  // Multi-select state: Map of cardId -> Set of selected image IDs
+  // Multi-select state: Map of cardId -> Set of selected image IDs (capped at MAX_SHARE_IMAGES)
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedVariantsMap, setSelectedVariantsMap] = useState<Map<string, Set<string>>>(new Map());
   const [variantPickerCard, setVariantPickerCard] = useState<CardItem | null>(null);
-
-  // Batch share modal state (for sharing 10+ images)
-  const [batchShareOpen, setBatchShareOpen] = useState(false);
-  const [batchItems, setBatchItems] = useState<SelectedImageItem[]>([]);
-  const [batchProcessedIdx, setBatchProcessedIdx] = useState<Set<number>>(new Set());
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [isMultiProcessing, setIsMultiProcessing] = useState(false);
   const [pendingMultiDelete, setPendingMultiDelete] = useState(false);
+
+  const showNotice = (msg: string) => {
+    setSelectionNotice(msg);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setSelectionNotice(null), 2500);
+  };
 
   // Track the horizontal swipe on the detail image to move between items.
   const touchStartX = useRef<number | null>(null);
@@ -121,10 +126,10 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   useBackButton(showDetailShareOptions, () => setShowDetailShareOptions(false));
   useBackButton(!!pendingDelete, () => setPendingDelete(null));
   useBackButton(!!variantPickerCard, () => setVariantPickerCard(null));
-  useBackButton(batchShareOpen, () => setBatchShareOpen(false));
   useBackButton(isSelectionMode, () => {
     setIsSelectionMode(false);
     setSelectedVariantsMap(new Map());
+    setSelectionNotice(null);
   });
 
   const filtered = useMemo(() => {
@@ -234,18 +239,19 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
     if (sharingId) return;
     setSharingId(card.id);
     try {
-      const files: File[] = [];
-      for (let i = 0; i < allImages.length; i++) {
-        const item = allImages[i];
-        const res = await fetch(item.imageUrl);
-        const blob = await res.blob();
-        const file = new File(
-          [blob],
-          `article-${card.articleNumber || "image"}-${item.label.replace(/\s+/g, "_")}.jpg`,
-          { type: "image/jpeg" }
-        );
-        files.push(file);
-      }
+      const targetImages = allImages.slice(0, MAX_SHARE_IMAGES);
+      const files = await Promise.all(
+        targetImages.map(async (item) => {
+          const res = await fetch(item.imageUrl);
+          if (!res.ok) throw new Error("Could not load image");
+          const blob = await res.blob();
+          return new File(
+            [blob],
+            `article-${card.articleNumber || "image"}-${item.label.replace(/\s+/g, "_")}.jpg`,
+            { type: blob.type || "image/jpeg" }
+          );
+        })
+      );
 
       const caption =
         `Article ${card.articleNumber || ""}`.trim() + (card.price ? ` — ₹${card.price}` : "");
@@ -291,6 +297,19 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
     triggered: false,
   });
 
+  const countSelectedImages = (map: Map<string, Set<string>>) => {
+    let count = 0;
+    for (const set of map.values()) {
+      count += set.size;
+    }
+    return count;
+  };
+
+  const totalSelectedImagesCount = useMemo(
+    () => countSelectedImages(selectedVariantsMap),
+    [selectedVariantsMap]
+  );
+
   const startLongPress = (cardId: string) => {
     if (isSelectionMode) return;
     longPressRef.current.triggered = false;
@@ -313,13 +332,19 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   };
 
   // Clicking an article card in selection mode:
-  // By default, selects ONLY 1 image (the primary image) of that article.
+  // By default, selects ONLY 1 image (the primary image) of that article, up to MAX_SHARE_IMAGES.
   const toggleSelection = (cardId: string) => {
+    if (!selectedVariantsMap.has(cardId) && totalSelectedImagesCount >= MAX_SHARE_IMAGES) {
+      showNotice(`Maximum ${MAX_SHARE_IMAGES} images can be selected at once.`);
+      return;
+    }
+
     setSelectedVariantsMap((prev) => {
       const next = new Map<string, Set<string>>(prev);
       if (next.has(cardId)) {
         next.delete(cardId);
       } else {
+        if (countSelectedImages(next) >= MAX_SHARE_IMAGES) return prev;
         // Default: Only 1 image is selected
         next.set(cardId, new Set<string>([cardId]));
       }
@@ -332,6 +357,13 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   };
 
   const toggleVariantSelection = (cardId: string, imageId: string) => {
+    const existingForCard = selectedVariantsMap.get(cardId);
+    const isAdding = !(existingForCard && existingForCard.has(imageId));
+    if (isAdding && totalSelectedImagesCount >= MAX_SHARE_IMAGES) {
+      showNotice(`Maximum ${MAX_SHARE_IMAGES} images can be selected at once.`);
+      return;
+    }
+
     setSelectedVariantsMap((prev) => {
       const next = new Map<string, Set<string>>(prev);
       const existing = next.get(cardId);
@@ -342,6 +374,7 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
       if (set.has(imageId)) {
         set.delete(imageId);
       } else {
+        if (countSelectedImages(next) >= MAX_SHARE_IMAGES) return prev;
         set.add(imageId);
       }
       if (set.size === 0) {
@@ -354,10 +387,22 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   };
 
   const selectAllVariantsForCard = (card: CardItem) => {
+    const allIds = [card.id, ...(card.variants || []).map((v) => v.id)];
+    const otherCount =
+      totalSelectedImagesCount - (selectedVariantsMap.get(card.id)?.size || 0);
+    const availableSlots = Math.max(0, MAX_SHARE_IMAGES - otherCount);
+    if (availableSlots === 0) {
+      showNotice(`Maximum ${MAX_SHARE_IMAGES} images can be selected at once.`);
+      return;
+    }
+    const chosenIds = allIds.slice(0, availableSlots);
+    if (chosenIds.length < allIds.length) {
+      showNotice(`Limit of ${MAX_SHARE_IMAGES} images reached — selected ${chosenIds.length}.`);
+    }
+
     setSelectedVariantsMap((prev) => {
       const next = new Map<string, Set<string>>(prev);
-      const allIds = [card.id, ...(card.variants || []).map((v) => v.id)];
-      next.set(card.id, new Set<string>(allIds));
+      next.set(card.id, new Set<string>(chosenIds));
       return next;
     });
   };
@@ -371,21 +416,27 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
   };
 
   const handleSelectAll = () => {
-    if (selectedVariantsMap.size === filtered.length) {
+    const maxSelectable = Math.min(filtered.length, MAX_SHARE_IMAGES);
+    if (selectedVariantsMap.size >= maxSelectable && totalSelectedImagesCount >= maxSelectable) {
       setSelectedVariantsMap(new Map<string, Set<string>>());
-    } else {
-      const next = new Map<string, Set<string>>();
-      filtered.forEach((c) => {
-        // Default: only the 1 primary image
-        next.set(c.id, new Set<string>([c.id]));
-      });
-      setSelectedVariantsMap(next);
+      return;
+    }
+    const next = new Map<string, Set<string>>();
+    for (const c of filtered) {
+      if (next.size >= MAX_SHARE_IMAGES) break;
+      // Default: only the 1 primary image
+      next.set(c.id, new Set<string>([c.id]));
+    }
+    setSelectedVariantsMap(next);
+    if (filtered.length > MAX_SHARE_IMAGES) {
+      showNotice(`Selected first ${MAX_SHARE_IMAGES} images (maximum limit).`);
     }
   };
 
   const exitSelectionMode = () => {
     setIsSelectionMode(false);
     setSelectedVariantsMap(new Map<string, Set<string>>());
+    setSelectionNotice(null);
   };
 
   // Compute all individual image items selected across all cards
@@ -408,78 +459,58 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
     return list;
   };
 
-  const totalSelectedImagesCount = useMemo(() => {
-    let count = 0;
-    for (const set of selectedVariantsMap.values()) {
-      count += set.size;
-    }
-    return count;
-  }, [selectedVariantsMap]);
+  const handleMultiShare = async () => {
+    const items = getSelectedItems().slice(0, MAX_SHARE_IMAGES);
+    if (items.length === 0) return;
 
-  // Execute native share for a list of <= 10 items (Chromium Web Share limit compliant)
-  const executeShareBatch = async (items: SelectedImageItem[]) => {
-    const files: File[] = [];
-    const articleNames: string[] = [];
+    setIsMultiProcessing(true);
+    try {
+      const articleNames: string[] = [];
+      const files = await Promise.all(
+        items.map(async (item) => {
+          const res = await fetch(item.imageUrl);
+          if (!res.ok) throw new Error(`Failed to fetch ${item.label}`);
+          const blob = await res.blob();
 
-    for (const item of items) {
-      const res = await fetch(item.imageUrl);
-      const blob = await res.blob();
+          const textToStamp = item.card.articleNumber
+            ? `Article ${item.card.articleNumber}`
+            : item.card.title;
+          const stampedBlob = await stampImageWithLabel(blob, textToStamp);
 
-      const textToStamp = item.card.articleNumber
-        ? `Article ${item.card.articleNumber}`
-        : item.card.title;
-      const stampedBlob = await stampImageWithLabel(blob, textToStamp);
+          if (item.card.articleNumber) {
+            articleNames.push(`• Article ${item.card.articleNumber}`);
+          }
 
-      const file = new File(
-        [stampedBlob],
-        `article-${item.card.articleNumber || "image"}-${item.label.replace(/\s+/g, "_")}.jpg`,
-        { type: "image/jpeg" }
+          return new File(
+            [stampedBlob],
+            `article-${item.card.articleNumber || "image"}-${item.label.replace(/\s+/g, "_")}.jpg`,
+            { type: "image/jpeg" }
+          );
+        })
       );
-      files.push(file);
 
-      if (item.card.articleNumber) {
-        articleNames.push(`• Article ${item.card.articleNumber} (${item.label})`);
+      const uniqueNames = Array.from(new Set(articleNames));
+      const captionText = `Above are the article number .....\n${uniqueNames.join("\n")}`;
+
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files })) {
+        try {
+          await navigator.share({ files, text: captionText });
+          return;
+        } catch (err: any) {
+          if (err?.name === "AbortError") return;
+          console.error("Native share failed, falling back to download:", err);
+        }
       }
-    }
 
-    const captionText = `Above are the article numbers:\n${articleNames.join("\n")}`;
-
-    if (typeof navigator.canShare === "function" && navigator.canShare({ files })) {
-      try {
-        await navigator.share({ files, text: captionText });
-        return true;
-      } catch (err: any) {
-        if (err?.name !== "AbortError") console.error(err);
-        return false;
-      }
-    } else {
       for (const file of files) {
         downloadBlob(file, file.name);
         await new Promise((r) => setTimeout(r, 200));
       }
-      return true;
-    }
-  };
-
-  const handleMultiShare = async () => {
-    const items = getSelectedItems();
-    if (items.length === 0) return;
-
-    // If more than 10 images are selected, prompt with Batch Sharing
-    if (items.length > 10) {
-      setBatchItems(items);
-      setBatchProcessedIdx(new Set());
-      setBatchShareOpen(true);
-      return;
-    }
-
-    // <= 10 items: share directly in 1 tap
-    setIsMultiProcessing(true);
-    try {
-      await executeShareBatch(items);
-      exitSelectionMode();
+    } catch (err) {
+      console.error("Multi share failed:", err);
     } finally {
       setIsMultiProcessing(false);
+      exitSelectionMode();
     }
   };
 
@@ -873,7 +904,7 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                 onClick={handleSelectAll}
                 className="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg text-xs font-bold cursor-pointer active:scale-95 transition-all"
               >
-                All
+                {filtered.length > MAX_SHARE_IMAGES ? `Top ${MAX_SHARE_IMAGES}` : "All"}
               </button>
               <button
                 onClick={exitSelectionMode}
@@ -1069,8 +1100,13 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
                   </button>
                 </div>
                 <p className="text-xs text-on-surface-variant mt-0.5">
-                  Select which photo(s) of this article to include in the share:
+                  Select which photo(s) to include ({totalSelectedImagesCount}/{MAX_SHARE_IMAGES} max selected):
                 </p>
+                {selectionNotice && (
+                  <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 mt-2">
+                    {selectionNotice}
+                  </p>
+                )}
               </div>
 
               <div className="overflow-y-auto space-y-2 py-1 flex-grow">
@@ -1167,106 +1203,19 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
         )}
       </AnimatePresence>
 
-      {/* Batch Share Dialog (solves 10-image Chromium limit for 20+ images) */}
+      {/* Selection Limit Notice Toast */}
       <AnimatePresence>
-        {batchShareOpen && (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => (isMultiProcessing ? null : setBatchShareOpen(false))}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative bg-white rounded-3xl p-6 w-full max-w-sm z-10 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-black text-on-surface">
-                  Share {batchItems.length} Images
-                </h3>
-                <button
-                  onClick={() => setBatchShareOpen(false)}
-                  disabled={isMultiProcessing}
-                  className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-3">
-                <p className="text-[11px] font-semibold text-amber-900 leading-relaxed">
-                  WhatsApp and Android restrict sharing to <strong>10 images per share</strong>. Tap each batch below to share smoothly:
-                </p>
-              </div>
-
-              <div className="space-y-2 pt-1">
-                {(() => {
-                  const batchSize = 10;
-                  const numBatches = Math.ceil(batchItems.length / batchSize);
-                  const batchElements = [];
-                  for (let i = 0; i < numBatches; i++) {
-                    const startIdx = i * batchSize;
-                    const endIdx = Math.min((i + 1) * batchSize, batchItems.length);
-                    const currentBatch = batchItems.slice(startIdx, endIdx);
-                    const isDone = batchProcessedIdx.has(i);
-
-                    batchElements.push(
-                      <button
-                        key={i}
-                        onClick={async () => {
-                          setIsMultiProcessing(true);
-                          try {
-                            const ok = await executeShareBatch(currentBatch);
-                            if (ok) {
-                              setBatchProcessedIdx((prev) => new Set([...prev, i]));
-                            }
-                          } finally {
-                            setIsMultiProcessing(false);
-                          }
-                        }}
-                        disabled={isMultiProcessing}
-                        className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-between cursor-pointer transition-all active:scale-98 ${
-                          isDone
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-primary text-white hover:bg-primary-container shadow-sm"
-                        }`}
-                      >
-                        <span>
-                          {isDone ? "✓ " : ""}Batch {i + 1} (Images {startIdx + 1}–{endIdx})
-                        </span>
-                        <Share2 size={14} />
-                      </button>
-                    );
-                  }
-                  return batchElements;
-                })()}
-              </div>
-
-              <div className="pt-2 border-t border-outline-variant/30 flex flex-col gap-2">
-                <button
-                  onClick={handleMultiDownload}
-                  disabled={isMultiProcessing}
-                  className="w-full py-2.5 rounded-xl bg-surface-container text-on-surface font-bold text-xs uppercase tracking-wider hover:bg-surface-container-high cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <Download size={14} />
-                  <span>Download All {batchItems.length} Images</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setBatchShareOpen(false);
-                    exitSelectionMode();
-                  }}
-                  className="w-full py-2 text-center text-xs font-semibold text-outline hover:text-on-surface cursor-pointer"
-                >
-                  Done / Close
-                </button>
-              </div>
-            </motion.div>
-          </div>
+        {isSelectionMode && selectionNotice && !variantPickerCard && (
+          <motion.div
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            className="fixed bottom-44 left-1/2 -translate-x-1/2 w-[90%] max-w-sm z-[65] flex justify-center pointer-events-none"
+          >
+            <div className="bg-amber-900 text-amber-50 text-xs font-bold px-4 py-2 rounded-full shadow-lg border border-amber-700/60">
+              {selectionNotice}
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -1280,9 +1229,11 @@ export default function GalleryView({ cards, onNavigate, onDelete, canDelete = f
             className="fixed bottom-24 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-slate-900 text-white rounded-[2rem] p-3 shadow-2xl z-[60] flex items-center justify-between border border-slate-700/50"
           >
             <div className="flex flex-col pl-3">
-              <span className="text-sm font-bold">{totalSelectedImagesCount} Images</span>
+              <span className="text-sm font-bold">
+                {totalSelectedImagesCount} / {MAX_SHARE_IMAGES} Images
+              </span>
               <span className="text-[10px] text-slate-400">
-                ({selectedVariantsMap.size} Articles)
+                ({selectedVariantsMap.size} Articles · Max {MAX_SHARE_IMAGES})
               </span>
             </div>
             <div className="flex gap-1.5">

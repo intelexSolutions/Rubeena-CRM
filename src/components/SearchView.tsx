@@ -150,16 +150,17 @@ export default function SearchView({ cards, onNavigate }: SearchViewProps) {
     setSharingId(card.id);
 
     try {
-      const files: File[] = [];
-      for (let i = 0; i < allImages.length; i++) {
-        const item = allImages[i];
-        const res = await fetch(item.imageUrl);
-        const blob = await res.blob();
-        const file = new File([blob], `article-${card.articleNumber || "image"}-${i + 1}.jpg`, {
-          type: "image/jpeg",
-        });
-        files.push(file);
-      }
+      const targetImages = allImages.slice(0, 10);
+      const files = await Promise.all(
+        targetImages.map(async (item, i) => {
+          const res = await fetch(item.imageUrl);
+          if (!res.ok) throw new Error("Could not load image");
+          const blob = await res.blob();
+          return new File([blob], `article-${card.articleNumber || "image"}-${i + 1}.jpg`, {
+            type: blob.type || "image/jpeg",
+          });
+        })
+      );
 
       const caption = `Article ${card.articleNumber || ""}`.trim() +
         (card.price ? ` — ₹${card.price}` : "");
